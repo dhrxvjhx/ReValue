@@ -24,7 +24,7 @@ function SubmitWaste() {
             return
         }
 
-        navigate("/schedule", { state: { items } })
+        navigate("/app/schedule", { state: { items } })
     }
 
     return (

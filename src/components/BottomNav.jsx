@@ -25,30 +25,30 @@ function BottomNav() {
                 {/* USER */}
                 {role === "user" && (
                     <>
-                        <NavItem to="/" icon={Home} label="Home" />
-                        <NavItem to="/submit" icon={Recycle} label="Recycle" />
-                        <NavItem to="/rewards" icon={Gift} label="Rewards" />
-                        <NavItem to="/profile" icon={User} label="Profile" />
+                        <NavItem to="/app" icon={Home} label="Home" />
+                        <NavItem to="/app/submit" icon={Recycle} label="Recycle" />
+                        <NavItem to="/app/rewards" icon={Gift} label="Rewards" />
+                        <NavItem to="/app/profile" icon={User} label="Profile" />
                     </>
                 )}
 
                 {/* ADMIN */}
                 {role === "admin" && (
                     <>
-                        <NavItem to="/admin" icon={Shield} label="Assign" />
-                        <NavItem to="/admin/overview" icon={BarChart3} label="Overview" />
-                        <NavItem to="/admin/pickups" icon={ClipboardList} label="Pickups" />
-                        <NavItem to="/profile" icon={User} label="Profile" />
+                        <NavItem to="/app/admin" icon={Shield} label="Assign" />
+                        <NavItem to="/app/admin/overview" icon={BarChart3} label="Overview" />
+                        <NavItem to="/app/admin/pickups" icon={ClipboardList} label="Pickups" />
+                        <NavItem to="/app/profile" icon={User} label="Profile" />
                     </>
                 )}
 
                 {/* AGENT */}
                 {role === "agent" && (
                     <>
-                        <NavItem to="/agent" icon={Truck} label="Assigned" />
-                        <NavItem to="/agent/history" icon={ClipboardList} label="History" />
-                        <NavItem to="/agent/earnings" icon={BarChart3} label="Earnings" />
-                        <NavItem to="/profile" icon={User} label="Profile" />
+                        <NavItem to="/app/agent" icon={Truck} label="Assigned" />
+                        <NavItem to="/app/agent/history" icon={ClipboardList} label="History" />
+                        <NavItem to="/app/agent/earnings" icon={BarChart3} label="Earnings" />
+                        <NavItem to="/app/profile" icon={User} label="Profile" />
                     </>
                 )}
 

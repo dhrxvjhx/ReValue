@@ -7,7 +7,7 @@ const RoleProtectedRoute = ({ children, allowedRole }) => {
     if (loading) return <div className="text-white">Loading...</div>;
 
     if (userData?.role !== allowedRole) {
-        return <Navigate to="/" replace />;
+        return <Navigate to="/app" replace />;
     }
 
     return children;

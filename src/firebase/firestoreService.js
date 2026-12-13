@@ -2,13 +2,13 @@ import {
     doc,
     getDoc,
     setDoc,
+    updateDoc,
     collection,
     getDocs,
     query,
     where,
     orderBy,
-    limit,
-    updateDoc
+    limit
 } from "firebase/firestore";
 import { db } from "./firebase";
 
@@ -28,43 +28,42 @@ export const getAgents = async () => {
 };
 
 /* 🔹 CREATE USER */
-export const createUserIfNotExists = async (user) => {
+export const createUserIfNotExists = async (user, name = null) => {
     try {
         const userRef = doc(db, "users", user.uid);
         const userSnap = await getDoc(userRef);
 
-        if (!userSnap.exists()) {
-            await setDoc(userRef, {
-                email: user.email,
-                name: user.displayName || "User",
-                role: "user",
-                totalPoints: 0,
-                redeemedPoints: 0,
-                treesPlanted: 0,
-                phone: "",
-                address: "",
-                createdAt: new Date(),
-            });
-        } else {
-            // 🔥 SAFETY: ensure fields exist (IMPORTANT)
-            const data = userSnap.data();
+        // ✅ prevent duplicate creation
+        if (userSnap.exists()) return;
 
-            const updates = {};
+        const referralCode = user.uid.slice(0, 6).toUpperCase();
 
-            if (data.totalPoints === undefined) updates.totalPoints = 0;
-            if (data.redeemedPoints === undefined) updates.redeemedPoints = 0;
-            if (data.treesPlanted === undefined) updates.treesPlanted = 0;
+        await setDoc(userRef, {
+            email: user.email,
+            name: name || user.displayName || "User",
+            role: "user",
 
-            if (Object.keys(updates).length > 0) {
-                await updateDoc(userRef, updates);
-            }
-        }
+            totalPoints: 0,
+            redeemedPoints: 0,
+            treesPlanted: 0,
+
+            phone: "",
+            address: "",
+
+            hasOnboarded: false,
+
+            // 🎁 referral system
+            referralCode,
+            referredBy: null,
+
+            createdAt: new Date(),
+        });
     } catch (error) {
         console.error("Firestore error:", error);
     }
 };
 
-/* 🔥 LEADERBOARD (FILTERED + CLEAN) */
+/* 🔥 LEADERBOARD */
 export const getLeaderboard = async () => {
     const q = query(
         collection(db, "users"),

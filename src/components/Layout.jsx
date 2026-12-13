@@ -2,6 +2,7 @@ import { Outlet, useLocation } from "react-router-dom";
 import { motion } from "framer-motion";
 import BottomNav from "./BottomNav";
 import NotificationBell from "./NotificationBell";
+import PWAInstall from "./PWAInstall";
 
 function Layout() {
     const location = useLocation();
@@ -16,6 +17,7 @@ function Layout() {
       overflow-x-hidden
     "
         >
+            <PWAInstall />
             {/* 🔥 TOP BAR */}
             <div className="flex justify-between items-center px-4 pt-4 max-w-md mx-auto w-full">
                 <h1 className="text-lg font-semibold">ReValue</h1>

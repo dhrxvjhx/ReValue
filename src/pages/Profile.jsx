@@ -4,6 +4,7 @@ import { collection, query, where, onSnapshot } from "firebase/firestore";
 import { db } from "../firebase/firebase";
 import { LEVELS, BADGES } from "../config/gamification";
 import { useNavigate } from "react-router-dom";
+import toast from "react-hot-toast";
 
 function Profile() {
     const { currentUser, userData, logout } = useAuth();
@@ -65,7 +66,7 @@ function Profile() {
             <div className="bg-gradient-to-br from-[#1e293b] to-[#020617] p-6 rounded-3xl relative">
 
                 <button
-                    onClick={() => navigate("/settings")}
+                    onClick={() => navigate("/app/settings")}
                     className="absolute top-4 right-4 text-xs bg-white/10 px-3 py-1 rounded-xl"
                 >
                     ⚙️ Settings
@@ -139,6 +140,38 @@ function Profile() {
                 )}
             </div>
 
+            {/* 🎁 REFERRAL */}
+            {role === "user" && (
+                <div className="bg-[#020617] p-4 rounded-2xl">
+                    <p className="text-xs text-gray-400 mb-2">Referral</p>
+
+                    <div className="flex justify-between items-center bg-[#111827] p-3 rounded-xl">
+                        <span className="text-sm">
+                            {userData?.referralCode || "----"}
+                        </span>
+
+                        <button
+                            onClick={() => {
+                                if (!userData?.referralCode) {
+                                    toast.error("No code available");
+                                    return;
+                                }
+
+                                navigator.clipboard.writeText(userData.referralCode);
+                                toast.success("Copied to clipboard 🎉");
+                            }}
+                            className="text-xs bg-primary text-black px-3 py-1 rounded-lg"
+                        >
+                            Copy
+                        </button>
+                    </div>
+
+                    <p className="text-xs text-gray-500 mt-2">
+                        Invite friends & earn rewards 🎁
+                    </p>
+                </div>
+            )}
+
             {/* BADGES */}
             {role === "user" && (
                 <div
@@ -187,8 +220,8 @@ function Profile() {
                                     <div
                                         key={b.id}
                                         className={`p-4 rounded-xl text-center ${b.unlocked
-                                                ? "bg-[#111827]"
-                                                : "bg-gray-800 opacity-40 grayscale"
+                                            ? "bg-[#111827]"
+                                            : "bg-gray-800 opacity-40 grayscale"
                                             }`}
                                     >
                                         <div className="text-lg">{b.icon}</div>

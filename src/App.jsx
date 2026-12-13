@@ -2,6 +2,8 @@ import { useEffect } from "react";
 import { Routes, Route } from "react-router-dom";
 
 import Layout from "./components/Layout";
+import Landing from "./pages/Landing";
+
 import Dashboard from "./pages/Dashboard";
 import History from "./pages/History";
 import SubmitWaste from "./pages/SubmitWaste";
@@ -20,6 +22,7 @@ import AdminPickups from "./pages/AdminPickups";
 import AgentHistory from "./pages/AgentHistory";
 import AgentEarnings from "./pages/AgentEarnings";
 import Notifications from "./pages/Notifications";
+import Onboarding from "./pages/Onboarding";
 
 import ProtectedRoute from "./routes/ProtectedRoute";
 import RoleProtectedRoute from "./routes/RoleProtectedRoute";
@@ -50,20 +53,34 @@ function App() {
 
   return (
     <Routes>
-      {/* 🔓 PUBLIC */}
+      {/* 🌐 LANDING */}
+      <Route path="/" element={<Landing />} />
+
+      {/* 🔐 AUTH */}
       <Route path="/auth" element={<Auth />} />
 
-      {/* 🔒 PROTECTED */}
+      {/* 🔐 ONBOARDING */}
       <Route
-        path="/"
+        path="/onboarding"
+        element={
+          <ProtectedRoute>
+            <Onboarding />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* 🔒 APP */}
+      <Route
+        path="/app"
         element={
           <ProtectedRoute>
             <Layout />
           </ProtectedRoute>
         }
       >
-        {/* 🔥 ROLE BASED ENTRY */}
+        {/* 🔁 ROLE ENTRY */}
         <Route index element={<RoleRedirect />} />
+
 
         {/* 👤 USER */}
         <Route path="dashboard" element={<Dashboard />} />

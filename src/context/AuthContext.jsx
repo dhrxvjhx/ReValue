@@ -1,7 +1,6 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { auth, db } from "../firebase/firebase";
 import { onAuthStateChanged, signOut } from "firebase/auth";
-import { createUserIfNotExists } from "../firebase/firestoreService";
 import { doc, onSnapshot } from "firebase/firestore";
 
 const AuthContext = createContext();
@@ -23,11 +22,8 @@ export const AuthProvider = ({ children }) => {
 
             if (user) {
                 try {
-                    await createUserIfNotExists(user);
-
                     const userDocRef = doc(db, "users", user.uid);
 
-                    // 🔥 REAL-TIME LISTENER (FIX)
                     unsubscribeUserDoc = onSnapshot(userDocRef, (docSnap) => {
                         if (docSnap.exists()) {
                             setUserData(docSnap.data());
@@ -46,9 +42,7 @@ export const AuthProvider = ({ children }) => {
                 setCurrentUser(null);
                 setUserData(null);
 
-                if (unsubscribeUserDoc) {
-                    unsubscribeUserDoc();
-                }
+                if (unsubscribeUserDoc) unsubscribeUserDoc();
             }
 
             setLoading(false);

@@ -56,7 +56,7 @@ function Rewards() {
 
                 <History
                     className="cursor-pointer text-gray-400 hover:text-primary transition"
-                    onClick={() => navigate("/reward-history")}
+                    onClick={() => navigate("/app/reward-history")}
                 />
             </div>
 

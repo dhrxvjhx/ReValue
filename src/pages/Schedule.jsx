@@ -17,7 +17,7 @@ function Schedule() {
     // Prevent direct access
     useEffect(() => {
         if (!items) {
-            navigate("/submit");
+            navigate("/app/submit");
         }
     }, [items, navigate]);
 
@@ -32,7 +32,7 @@ function Schedule() {
         // 🔥 ADDRESS CHECK (VERY IMPORTANT)
         if (!userData?.address) {
             alert("Please add your address in Profile before scheduling pickup");
-            navigate("/profile");
+            navigate("/app/profile");
             return;
         }
 
@@ -46,7 +46,7 @@ function Schedule() {
                 address: userData.address, // 🔥 ADD THIS
             });
 
-            navigate("/");
+            navigate("/app");
         } catch (error) {
             console.error("Error creating pickup:", error);
         }

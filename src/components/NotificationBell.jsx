@@ -25,7 +25,7 @@ function NotificationBell() {
 
     return (
         <div className="relative">
-            <button onClick={() => navigate("/notifications")}>
+            <button onClick={() => navigate("/app/notifications")}>
                 <Bell className="text-white" />
             </button>
 
