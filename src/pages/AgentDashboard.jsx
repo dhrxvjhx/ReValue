@@ -4,12 +4,10 @@ import {
     collection,
     query,
     where,
-    onSnapshot,
-    doc,
-    increment,
-    updateDoc
+    onSnapshot
 } from "firebase/firestore";
 import { db } from "../firebase/firebase";
+import { completePickup } from "../firebase/pickupService";
 import toast from "react-hot-toast";
 import EmptyState from "../components/ui/EmptyState";
 
@@ -38,41 +36,16 @@ function AgentDashboard() {
         return () => unsubscribe();
     }, [currentUser]);
 
-    const handleComplete = async (pickupId, actualWeights, image, userId) => {
+    const handleComplete = async (pickup, weights, proofFile) => {
         try {
-            setLoadingId(pickupId);
+            setLoadingId(pickup.id);
 
-            // 🔥 CALCULATE POINTS
-            let totalWeight = 0;
+            const points = await completePickup(pickup, weights, proofFile, currentUser.uid);
 
-            actualWeights.forEach(w => {
-                totalWeight += Number(w.actual || 0);
-            });
-
-            const pointsEarned = Math.round(totalWeight * 10);
-
-            // 🔥 UPDATE PICKUP
-            await updateDoc(doc(db, "pickups", pickupId), {
-                status: "completed",
-                completedAt: new Date(),
-                actualWeights,
-                proofImage: image || null,
-                pointsEarned
-            });
-
-            // 🔥 UPDATE USER POINTS
-            if (userId) {
-                const userRef = doc(db, "users", userId);
-
-                await updateDoc(userRef, {
-                    totalPoints: increment(pointsEarned)
-                });
-            }
-
-            toast.success(`+${pointsEarned} pts awarded!`);
+            toast.success(`+${points} pts awarded!`);
         } catch (err) {
             console.error(err);
-            toast.error("Failed to complete pickup");
+            toast.error("Failed to complete pickup. Nothing was saved, try again.");
         } finally {
             setLoadingId(null);
         }
@@ -111,6 +84,7 @@ function PickupCard({ pickup, onComplete, loading }) {
         })) || []
     );
 
+    const [proofFile, setProofFile] = useState(null);
     const [imagePreview, setImagePreview] = useState(null);
 
     const handleChange = (index, value) => {
@@ -123,8 +97,8 @@ function PickupCard({ pickup, onComplete, loading }) {
         const file = e.target.files[0];
         if (!file) return;
 
-        const preview = URL.createObjectURL(file);
-        setImagePreview(preview);
+        setProofFile(file);
+        setImagePreview(URL.createObjectURL(file));
     };
 
     const validate = () => {
@@ -142,7 +116,7 @@ function PickupCard({ pickup, onComplete, loading }) {
             return;
         }
 
-        onComplete(pickup.id, weights, imagePreview, pickup.userId);
+        onComplete(pickup, weights, proofFile);
     };
 
     const openMaps = () => {

@@ -6,20 +6,11 @@ import {
     sendPasswordResetEmail,
     updateProfile,
 } from "firebase/auth";
-import { auth, db } from "../firebase/firebase";
+import { auth } from "../firebase/firebase";
 import { useNavigate, useLocation } from "react-router-dom";
 import toast from "react-hot-toast";
 import { useAuth } from "../context/AuthContext";
-import {
-    collection,
-    query,
-    where,
-    getDocs,
-    updateDoc,
-    doc,
-    increment,
-} from "firebase/firestore";
-import { createUserIfNotExists } from "../firebase/firestoreService";
+import { createUserIfNotExists, applyReferral } from "../firebase/firestoreService";
 
 function Auth() {
     const [isLogin, setIsLogin] = useState(true);
@@ -74,34 +65,19 @@ function Auth() {
         }
     };
 
-    // 🎁 APPLY REFERRAL
-    const applyReferral = async (code, newUserId) => {
-        if (!code) return;
+    // 🎁 REFERRAL: a problem here must not fail the sign-up itself
+    const handleReferral = async (newUserId) => {
+        if (!referralInput.trim()) return;
 
         try {
-            const q = query(
-                collection(db, "users"),
-                where("referralCode", "==", code.toUpperCase())
-            );
-
-            const snapshot = await getDocs(q);
-
-            if (!snapshot.empty) {
-                const referrerId = snapshot.docs[0].id;
-
-                await updateDoc(doc(db, "users", referrerId), {
-                    totalPoints: increment(50),
-                });
-
-                await updateDoc(doc(db, "users", newUserId), {
-                    totalPoints: increment(20),
-                    referredBy: code.toUpperCase(),
-                });
-
+            if (await applyReferral(referralInput, newUserId)) {
                 toast.success("Referral applied 🎁");
+            } else {
+                toast.error("Referral code not found");
             }
         } catch (err) {
             console.error("Referral error:", err);
+            toast.error("Referral code could not be applied");
         }
     };
 
@@ -113,7 +89,10 @@ function Auth() {
             setLoading(true);
 
             if (isLogin) {
-                await signInWithEmailAndPassword(auth, email, password);
+                const { user } = await signInWithEmailAndPassword(auth, email, password);
+
+                // Repairs accounts whose sign-up stopped before the user document was saved
+                await createUserIfNotExists(user);
                 toast.success("Welcome back!");
             } else {
                 // 🛑 NAME VALIDATION
@@ -139,7 +118,7 @@ function Auth() {
                 await createUserIfNotExists(user, name);
 
                 // 🎁 APPLY REFERRAL
-                await applyReferral(referralInput, user.uid);
+                await handleReferral(user.uid);
 
                 toast.success("Account created successfully!");
             }
@@ -162,7 +141,8 @@ function Auth() {
                     message = "No account found";
                     break;
                 case "auth/wrong-password":
-                    message = "Incorrect password";
+                case "auth/invalid-credential":
+                    message = "Wrong email or password";
                     break;
             }
 

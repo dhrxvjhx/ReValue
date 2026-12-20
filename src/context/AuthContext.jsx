@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState } from "react";
 import { auth, db } from "../firebase/firebase";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import { doc, onSnapshot } from "firebase/firestore";
+import { syncLeaderboardEntry } from "../firebase/firestoreService";
 
 const AuthContext = createContext();
 
@@ -17,35 +18,45 @@ export const AuthProvider = ({ children }) => {
     useEffect(() => {
         let unsubscribeUserDoc = null;
 
-        const unsubscribeAuth = onAuthStateChanged(auth, async (user) => {
-            setLoading(true);
+        const unsubscribeAuth = onAuthStateChanged(auth, (user) => {
+            if (unsubscribeUserDoc) unsubscribeUserDoc();
+            unsubscribeUserDoc = null;
 
-            if (user) {
-                try {
-                    const userDocRef = doc(db, "users", user.uid);
+            setCurrentUser(user);
 
-                    unsubscribeUserDoc = onSnapshot(userDocRef, (docSnap) => {
-                        if (docSnap.exists()) {
-                            setUserData(docSnap.data());
-                        } else {
-                            setUserData(null);
-                        }
-                    });
-
-                    setCurrentUser(user);
-                } catch (error) {
-                    console.error("Auth error:", error);
-                    setCurrentUser(null);
-                    setUserData(null);
-                }
-            } else {
-                setCurrentUser(null);
+            if (!user) {
                 setUserData(null);
-
-                if (unsubscribeUserDoc) unsubscribeUserDoc();
+                setLoading(false);
+                return;
             }
 
-            setLoading(false);
+            // Keep loading until the user document arrives, so role checks never run without it
+            setLoading(true);
+            let synced = null;
+
+            unsubscribeUserDoc = onSnapshot(
+                doc(db, "users", user.uid),
+                (docSnap) => {
+                    const data = docSnap.exists() ? docSnap.data() : null;
+
+                    setUserData(data);
+                    setLoading(false);
+
+                    const entry = `${data?.name}|${data?.totalPoints}`;
+
+                    if (data?.role === "user" && entry !== synced) {
+                        synced = entry;
+                        syncLeaderboardEntry(user.uid, data).catch((error) =>
+                            console.error("Leaderboard sync error:", error)
+                        );
+                    }
+                },
+                (error) => {
+                    console.error("Auth error:", error);
+                    setUserData(null);
+                    setLoading(false);
+                }
+            );
         });
 
         return () => {

@@ -1,29 +1,15 @@
 import { useEffect, useState } from "react";
-import { collection, onSnapshot } from "firebase/firestore";
-import { db } from "../firebase/firebase";
+import { subscribeToRecentPickups } from "../firebase/pickupService";
 
 function AdminPickups() {
     const [pickups, setPickups] = useState([]);
 
-    useEffect(() => {
-        const unsubscribe = onSnapshot(
-            collection(db, "pickups"),
-            (snapshot) => {
-                const data = snapshot.docs.map(doc => ({
-                    id: doc.id,
-                    ...doc.data(),
-                }));
-                setPickups(data);
-            }
-        );
-
-        return () => unsubscribe();
-    }, []);
+    useEffect(() => subscribeToRecentPickups(50, setPickups), []);
 
     return (
         <div className="space-y-6">
 
-            <h2 className="text-2xl font-bold">📦 All Pickups</h2>
+            <h2 className="text-2xl font-bold">📦 Latest 50 Pickups</h2>
 
             {pickups.map(p => (
                 <div

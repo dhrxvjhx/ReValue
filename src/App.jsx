@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { lazy, Suspense } from "react";
 import { Routes, Route, Navigate, useLocation } from "react-router-dom";
 
 import Layout from "./components/Layout";
@@ -17,7 +17,6 @@ import Tips from "./pages/Tips";
 import Auth from "./pages/Auth";
 import Settings from "./pages/Settings";
 import AgentDashboard from "./pages/AgentDashboard";
-import AdminOverview from "./pages/AdminOverview";
 import AdminPickups from "./pages/AdminPickups";
 import AgentHistory from "./pages/AgentHistory";
 import AgentEarnings from "./pages/AgentEarnings";
@@ -28,11 +27,10 @@ import ProtectedRoute from "./routes/ProtectedRoute";
 import RoleProtectedRoute from "./routes/RoleProtectedRoute";
 import RoleRedirect from "./routes/RoleRedirect";
 
-import {
-  requestNotificationPermission,
-  saveFcmToken,
-} from "./firebase/firebase";
-import { useAuth } from "./context/AuthContext";
+import SkeletonCard from "./components/ui/SkeletonCard";
+
+// Only admins need this page and its chart library
+const AdminOverview = lazy(() => import("./pages/AdminOverview"));
 
 // V1 served pages at the root (/dashboard), so send old links to /app/*.
 function LegacyRedirect() {
@@ -41,22 +39,6 @@ function LegacyRedirect() {
 }
 
 function App() {
-  const { currentUser } = useAuth();
-
-  useEffect(() => {
-    if (!currentUser) return;
-
-    const setupNotifications = async () => {
-      const token = await requestNotificationPermission();
-
-      if (token) {
-        await saveFcmToken(currentUser.uid, token);
-      }
-    };
-
-    setupNotifications();
-  }, [currentUser]);
-
   return (
     <Routes>
       {/* 🌐 LANDING */}
@@ -140,7 +122,9 @@ function App() {
           path="admin/overview"
           element={
             <RoleProtectedRoute allowedRole="admin">
-              <AdminOverview />
+              <Suspense fallback={<SkeletonCard />}>
+                <AdminOverview />
+              </Suspense>
             </RoleProtectedRoute>
           }
         />

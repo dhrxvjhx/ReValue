@@ -1,42 +1,20 @@
 import { motion } from "framer-motion";
 import { History } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import toast from "react-hot-toast";
 import { useAuth } from "../context/AuthContext";
-import { doc, onSnapshot } from "firebase/firestore";
-import { db } from "../firebase/firebase";
 import { redeemRewardFirestore } from "../firebase/rewardService";
 
 function Rewards() {
     const navigate = useNavigate();
-    const { currentUser } = useAuth();
-
-    const [pointsData, setPointsData] = useState({
-        totalPoints: 0,
-        redeemedPoints: 0
-    });
-
-    // 🔥 USER POINTS
-    useEffect(() => {
-        if (!currentUser) return;
-
-        const userRef = doc(db, "users", currentUser.uid);
-
-        return onSnapshot(userRef, (snap) => {
-            if (snap.exists()) {
-                const data = snap.data();
-
-                setPointsData({
-                    totalPoints: data.totalPoints || 0,
-                    redeemedPoints: data.redeemedPoints || 0
-                });
-            }
-        });
-    }, [currentUser]);
+    const { currentUser, userData } = useAuth();
+    const [redeeming, setRedeeming] = useState(false);
 
     const availablePoints =
-        pointsData.totalPoints - pointsData.redeemedPoints;
+        (userData?.totalPoints || 0) - (userData?.redeemedPoints || 0);
 
+    // Keep names and prices the same as in firestore.rules
     const rewards = [
         { id: 1, name: "₹50 Amazon Voucher", cost: 200 },
         { id: 2, name: "Plant a Tree 🌳", cost: 300 },
@@ -46,7 +24,17 @@ function Rewards() {
     const handleRedeem = async (reward) => {
         if (!currentUser) return;
 
-        await redeemRewardFirestore(currentUser.uid, reward);
+        setRedeeming(true);
+
+        try {
+            await redeemRewardFirestore(currentUser.uid, reward);
+            toast.success(`${reward.name} redeemed`);
+        } catch (err) {
+            console.error(err);
+            toast.error("Could not redeem. No points were taken.");
+        } finally {
+            setRedeeming(false);
+        }
     };
 
     return (
@@ -85,7 +73,7 @@ function Rewards() {
 
                     <button
                         onClick={() => handleRedeem(reward)}
-                        disabled={availablePoints < reward.cost}
+                        disabled={redeeming || availablePoints < reward.cost}
                         className={`
               px-4 py-2 rounded-xl text-sm font-medium
               ${availablePoints >= reward.cost

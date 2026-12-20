@@ -4,40 +4,16 @@ import { Trophy, History, Lightbulb, Truck, Star } from "lucide-react";
 import CountUp from "react-countup";
 import { useEffect, useState } from "react";
 import { useAuth } from "../context/AuthContext";
-import { collection, query, where, onSnapshot, doc } from "firebase/firestore";
+import { collection, query, where, onSnapshot } from "firebase/firestore";
 import { db } from "../firebase/firebase";
 import PickupTimeline from "../components/PickupTimeline";
 
 function Dashboard() {
-    const navigate = useNavigate();
     const hour = new Date().getHours();
 
     const { currentUser, userData } = useAuth();
 
     const [pickups, setPickups] = useState([]);
-    const [pointsData, setPointsData] = useState({
-        totalPoints: 0,
-        redeemedPoints: 0
-    });
-
-    /* 🔥 USER POINTS */
-    useEffect(() => {
-        if (!currentUser) return;
-
-        const userRef = doc(db, "users", currentUser.uid);
-
-        return onSnapshot(userRef, (docSnap) => {
-            if (docSnap.exists()) {
-                const data = docSnap.data();
-
-                setPointsData({
-                    totalPoints: data.totalPoints || 0,
-                    redeemedPoints: data.redeemedPoints || 0
-                });
-            }
-        });
-    }, [currentUser]);
-
     /* 🔥 PICKUPS */
     useEffect(() => {
         if (!currentUser) return;
@@ -60,10 +36,10 @@ function Dashboard() {
     }, [currentUser]);
 
     /* 🔥 CALCULATIONS */
-    const availablePoints =
-        pointsData.totalPoints - pointsData.redeemedPoints;
+    const totalPoints = userData?.totalPoints || 0;
+    const availablePoints = totalPoints - (userData?.redeemedPoints || 0);
 
-    const treesPlanted = Math.floor(pointsData.totalPoints / 100);
+    const treesPlanted = Math.floor(totalPoints / 100);
 
     const greeting =
         hour < 12
@@ -80,8 +56,6 @@ function Dashboard() {
             const dateB = new Date(b.scheduledDate?.split("|")[0] || 0);
             return dateA - dateB;
         })[0];
-
-    const totalPickups = pickups.length;
 
     return (
         <div className="space-y-8">

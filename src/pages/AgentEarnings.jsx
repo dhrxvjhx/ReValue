@@ -7,12 +7,11 @@ import {
     onSnapshot
 } from "firebase/firestore";
 import { db } from "../firebase/firebase";
+import { RUPEES_PER_POINT, sumPoints, pointsByWeek } from "../config/points";
 
 function AgentEarnings() {
     const { currentUser } = useAuth();
     const [completed, setCompleted] = useState([]);
-
-    const POINT_TO_RUPEE = 0.5;
 
     useEffect(() => {
         if (!currentUser) return;
@@ -34,59 +33,13 @@ function AgentEarnings() {
         return () => unsubscribe();
     }, [currentUser]);
 
-    /* 🔥 CALCULATIONS */
-
-    const totalPoints = completed.reduce(
-        (sum, p) => sum + (p.pointsEarned || 0),
-        0
-    );
-
+    const totalPoints = sumPoints(completed);
     const totalPickups = completed.length;
+    const avgPoints = totalPickups ? Math.round(totalPoints / totalPickups) : 0;
+    const totalEarnings = totalPoints * RUPEES_PER_POINT;
 
-    const avgPoints = totalPickups
-        ? Math.round(totalPoints / totalPickups)
-        : 0;
-
-    const totalEarnings = totalPoints * POINT_TO_RUPEE;
-
-    /* 🔥 WEEKLY DATA (FINAL FIX) */
-
-    const weekly = {};
-
-    completed.forEach(p => {
-        let date;
-
-        // ✅ Try Firestore timestamps first
-        if (p.completedAt && typeof p.completedAt.toDate === "function") {
-            date = p.completedAt.toDate();
-        } else if (p.createdAt && typeof p.createdAt.toDate === "function") {
-            date = p.createdAt.toDate();
-        } else if (p.scheduledDate) {
-            // 🔥 FORCE parse only YYYY-MM-DD
-            const match = p.scheduledDate.match(/\d{4}-\d{2}-\d{2}/);
-
-            if (match) {
-                date = new Date(match[0]);
-            }
-        }
-
-        // 🔥 LAST FALLBACK (THIS GUARANTEES NO EMPTY CHART)
-        if (!date || isNaN(date)) {
-            date = new Date(); // fallback to today
-        }
-
-        const week = Math.ceil(date.getDate() / 7);
-        const key = `W${week}`;
-
-        weekly[key] = (weekly[key] || 0) + (p.pointsEarned || 0);
-    });
-
-    const weeklyData = Object.entries(weekly);
-
-    const maxPoints = Math.max(
-        ...weeklyData.map(([_, p]) => p),
-        1
-    );
+    const weeklyData = pointsByWeek(completed);
+    const maxPoints = Math.max(...weeklyData.map((w) => w.points), 1);
 
     return (
         <div className="space-y-6">
@@ -140,8 +93,8 @@ function AgentEarnings() {
                 ) : (
                     <div className="flex items-end justify-around h-[150px]">
 
-                        {weeklyData.map(([week, points]) => (
-                            <div key={week} className="flex flex-col items-center gap-2">
+                        {weeklyData.map(({ start, points }) => (
+                            <div key={start.getTime()} className="flex flex-col items-center gap-2">
 
                                 <div
                                     className="w-8 bg-primary rounded-lg transition-all duration-300"
@@ -151,7 +104,7 @@ function AgentEarnings() {
                                 />
 
                                 <span className="text-xs text-gray-400">
-                                    {week}
+                                    {start.toLocaleDateString([], { day: "numeric", month: "short" })}
                                 </span>
 
                             </div>
@@ -185,7 +138,7 @@ function AgentEarnings() {
                             </div>
 
                             <p className="text-green-400 font-bold text-lg">
-                                ₹ {(p.pointsEarned * POINT_TO_RUPEE).toFixed(2)}
+                                ₹ {((p.pointsEarned || 0) * RUPEES_PER_POINT).toFixed(2)}
                             </p>
                         </div>
                     ))

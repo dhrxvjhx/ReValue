@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react";
-import { useAuth } from "../context/AuthContext";
-import { subscribeToPickups } from "../firebase/pickupService";
-import { collection, getDocs } from "firebase/firestore";
-import { db } from "../firebase/firebase";
+import toast from "react-hot-toast";
+import {
+    subscribeToRecentPickups,
+    getPickupCounts,
+    countCompletedByAgent
+} from "../firebase/pickupService";
+import { getAgents, getLeaderboard, countUsers } from "../firebase/firestoreService";
 
 import {
     BarChart,
@@ -14,43 +17,50 @@ import {
     CartesianGrid
 } from "recharts";
 
-function AdminOverview() {
-    const { currentUser, userData } = useAuth();
+const RECENT = 200;
 
-    const [pickups, setPickups] = useState([]);
-    const [users, setUsers] = useState([]);
+const loadStats = async () => {
+    const [pickups, users, agents, topUsers] = await Promise.all([
+        getPickupCounts(),
+        countUsers("user"),
+        getAgents(),
+        getLeaderboard(),
+    ]);
 
-    useEffect(() => {
-        if (!currentUser || !userData) return;
+    const agentsWithCounts = await Promise.all(
+        agents.map(async (agent) => ({
+            ...agent,
+            completed: await countCompletedByAgent(agent.id),
+        }))
+    );
 
-        const unsubscribe = subscribeToPickups(
-            currentUser.uid,
-            userData.role,
-            setPickups
-        );
-
-        fetchUsers();
-
-        return () => unsubscribe();
-    }, [currentUser, userData]);
-
-    const fetchUsers = async () => {
-        const snapshot = await getDocs(collection(db, "users"));
-        const data = snapshot.docs.map(doc => ({
-            id: doc.id,
-            ...doc.data()
-        }));
-        setUsers(data);
+    return {
+        ...pickups,
+        users,
+        agents: agents.length,
+        topUsers: topUsers.slice(0, 3),
+        topAgents: agentsWithCounts
+            .sort((a, b) => b.completed - a.completed)
+            .slice(0, 3),
     };
+};
 
-    // 🔥 STATS
-    const total = pickups.length;
-    const completed = pickups.filter(p => p.status === "completed").length;
-    const pending = pickups.filter(p => p.status === "pending").length;
-    const assigned = pickups.filter(p => p.status === "assigned").length;
+function AdminOverview() {
+    const [pickups, setPickups] = useState([]);
+    const [stats, setStats] = useState(null);
 
-    const totalUsers = users.filter(u => u.role === "user").length;
-    const totalAgents = users.filter(u => u.role === "agent").length;
+    // Every change to a recent pickup also refreshes the totals
+    useEffect(
+        () =>
+            subscribeToRecentPickups(RECENT, (data) => {
+                setPickups(data);
+                loadStats().then(setStats).catch((error) => {
+                    console.error(error);
+                    toast.error("Failed to load totals");
+                });
+            }),
+        []
+    );
 
     // 🔥 CHART DATA
     const typeMap = {};
@@ -67,36 +77,6 @@ function AdminOverview() {
         weight: typeMap[key]
     }));
 
-    // 🔥 TOP USERS
-    const topUsers = users
-        .filter(u => u.role === "user")
-        .sort((a, b) => (b.totalPoints || 0) - (a.totalPoints || 0))
-        .slice(0, 3);
-
-    // 🔥 TOP AGENTS
-    const agentMap = {};
-
-    pickups.forEach(p => {
-        if (!p.assignedAgentId) return;
-
-        if (!agentMap[p.assignedAgentId]) {
-            agentMap[p.assignedAgentId] = 0;
-        }
-
-        if (p.status === "completed") {
-            agentMap[p.assignedAgentId]++;
-        }
-    });
-
-    const topAgents = users
-        .filter(u => u.role === "agent")
-        .map(agent => ({
-            ...agent,
-            completed: agentMap[agent.id] || 0
-        }))
-        .sort((a, b) => b.completed - a.completed)
-        .slice(0, 3);
-
     return (
         <div className="space-y-8">
 
@@ -104,16 +84,16 @@ function AdminOverview() {
 
             {/* 🔥 STATS */}
             <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-                <Stat title="📦 Total" value={total} />
-                <Stat title="✅ Completed" value={completed} />
-                <Stat title="⏳ Pending" value={pending} />
-                <Stat title="🚚 Assigned" value={assigned} />
-                <Stat title="👥 Users" value={totalUsers} />
-                <Stat title="🧑‍🔧 Agents" value={totalAgents} />
+                <Stat title="📦 Total" value={stats?.total ?? "–"} />
+                <Stat title="✅ Completed" value={stats?.completed ?? "–"} />
+                <Stat title="⏳ Pending" value={stats?.pending ?? "–"} />
+                <Stat title="🚚 Assigned" value={stats?.assigned ?? "–"} />
+                <Stat title="👥 Users" value={stats?.users ?? "–"} />
+                <Stat title="🧑‍🔧 Agents" value={stats?.agents ?? "–"} />
             </div>
 
             {/* 🔥 CHART */}
-            <Card title="Waste Distribution">
+            <Card title={`Waste Distribution (latest ${RECENT} pickups)`}>
                 <div className="w-full h-[260px]">
                     <ResponsiveContainer>
                         <BarChart data={chartData}>
@@ -137,17 +117,17 @@ function AdminOverview() {
             <div className="grid md:grid-cols-2 gap-4">
 
                 <Card title="🏆 Top Users">
-                    {topUsers.map(u => (
+                    {stats?.topUsers.map(u => (
                         <Row
                             key={u.id}
-                            label={u.name || u.email}
+                            label={u.name || "Anonymous"}
                             value={`${u.totalPoints || 0} pts`}
                         />
                     ))}
                 </Card>
 
                 <Card title="🚚 Top Agents">
-                    {topAgents.map(a => (
+                    {stats?.topAgents.map(a => (
                         <Row
                             key={a.id}
                             label={a.name || a.email}

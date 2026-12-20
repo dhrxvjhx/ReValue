@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import {
-    subscribeToPickups,
+    subscribeToOpenPickups,
     assignAgentToPickup
 } from "../firebase/pickupService";
 import { getAgents } from "../firebase/firestoreService";
@@ -11,43 +11,26 @@ import EmptyState from "../components/ui/EmptyState";
 
 
 function AdminPanel() {
-    const { currentUser, userData } = useAuth();
+    const { currentUser } = useAuth();
 
     const [pickups, setPickups] = useState([]);
     const [agents, setAgents] = useState([]);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        if (!currentUser || !userData) return;
-
-        let unsubscribe;
-
-        const init = async () => {
-            try {
-                unsubscribe = subscribeToPickups(
-                    currentUser.uid,
-                    userData.role.toLowerCase(),
-                    (data) => {
-                        setPickups(data);
-                        setLoading(false);
-                    }
-                );
-
-                const agentData = await getAgents();
-                setAgents(agentData);
-            } catch (err) {
-                console.error(err);
-                toast.error("Failed to load data");
-                setLoading(false);
-            }
+        const onError = (err) => {
+            console.error(err);
+            toast.error("Failed to load data");
+            setLoading(false);
         };
 
-        init();
+        getAgents().then(setAgents).catch(onError);
 
-        return () => {
-            if (unsubscribe) unsubscribe();
-        };
-    }, [currentUser, userData]);
+        return subscribeToOpenPickups((data) => {
+            setPickups(data);
+            setLoading(false);
+        }, onError);
+    }, []);
 
     const pending = pickups.filter(p => p.status === "pending");
     const assigned = pickups.filter(p => p.status === "assigned");
@@ -120,11 +103,6 @@ function Section({ title, children }) {
             <div className="space-y-4">{children}</div>
         </div>
     );
-}
-
-/* 🔹 EMPTY */
-function Empty({ text }) {
-    return <div className="text-gray-400 text-sm">{text}</div>;
 }
 
 /* 🔹 ASSIGN CARD */

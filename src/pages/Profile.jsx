@@ -1,14 +1,17 @@
 import { useAuth } from "../context/AuthContext";
 import { useEffect, useState } from "react";
 import { collection, query, where, onSnapshot } from "firebase/firestore";
+import { getPickupCounts } from "../firebase/pickupService";
 import { db } from "../firebase/firebase";
 import { LEVELS, BADGES } from "../config/gamification";
+import { RUPEES_PER_POINT, sumPoints } from "../config/points";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 
 function Profile() {
     const { currentUser, userData, logout } = useAuth();
     const [pickups, setPickups] = useState([]);
+    const [counts, setCounts] = useState({ total: 0, completed: 0 });
     const [showBadges, setShowBadges] = useState(false);
     const navigate = useNavigate();
 
@@ -17,11 +20,14 @@ function Profile() {
     useEffect(() => {
         if (!currentUser) return;
 
+        if (role === "admin") {
+            getPickupCounts().then(setCounts).catch(console.error);
+            return;
+        }
+
         let q;
 
-        if (role === "admin") {
-            q = collection(db, "pickups");
-        } else if (role === "agent") {
+        if (role === "agent") {
             q = query(
                 collection(db, "pickups"),
                 where("assignedAgentId", "==", currentUser.uid)
@@ -127,15 +133,15 @@ function Profile() {
                     <>
                         <Stat label="Assigned" value={pickupCount} />
                         <Stat label="Completed" value={completed} />
-                        <Stat label="Earnings" value={`₹${userData?.earnings || 0}`} />
+                        <Stat label="Earnings" value={`₹${(sumPoints(pickups) * RUPEES_PER_POINT).toFixed(2)}`} />
                     </>
                 )}
 
                 {role === "admin" && (
                     <>
-                        <Stat label="Total" value={pickupCount} />
-                        <Stat label="Completed" value={completed} />
-                        <Stat label="Pending" value={pickupCount - completed} />
+                        <Stat label="Total" value={counts.total} />
+                        <Stat label="Completed" value={counts.completed} />
+                        <Stat label="Pending" value={counts.total - counts.completed} />
                     </>
                 )}
             </div>
