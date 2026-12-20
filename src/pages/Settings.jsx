@@ -2,6 +2,9 @@ import { useAuth } from "../context/AuthContext";
 import { useState, useEffect } from "react";
 import { doc, updateDoc } from "firebase/firestore";
 import { db } from "../firebase/firebase";
+import { getTheme, setTheme } from "../config/theme";
+import Card from "../components/ui/Card";
+import Chip from "../components/ui/Chip";
 
 function Settings() {
     const { currentUser, userData } = useAuth();
@@ -46,6 +49,8 @@ function Settings() {
                 <Toggle label="Notifications" value={form.notifications} onChange={v => setForm({ ...form, notifications: v })} />
             </Section>
 
+            <ThemePicker />
+
             <Section title="About">
                 <p className="text-sm text-gray-400">
                     Made with ❤️ by{" "}
@@ -76,6 +81,30 @@ function Section({ title, children }) {
             <p className="text-xs text-gray-400">{title}</p>
             {children}
         </div>
+    );
+}
+
+const THEMES = { system: "Device", light: "Light", dark: "Dark" };
+
+function ThemePicker() {
+    const [theme, setCurrent] = useState(getTheme);
+
+    const choose = (value) => {
+        setTheme(value);
+        setCurrent(value);
+    };
+
+    return (
+        <Card>
+            <h3 className="font-semibold mb-4">Appearance</h3>
+            <div role="group" aria-label="Theme" className="flex gap-2">
+                {Object.entries(THEMES).map(([value, label]) => (
+                    <Chip key={value} active={theme === value} onClick={() => choose(value)}>
+                        {label}
+                    </Chip>
+                ))}
+            </div>
+        </Card>
     );
 }
 

@@ -34,11 +34,11 @@ export default function PickupTimeline({ status, pickup }) {
             <div className="relative flex justify-between items-start">
 
                 {/* LINE */}
-                <div className="absolute top-[6px] left-0 right-0 h-[2px] bg-gray-700" />
+                <div className="absolute top-[6px] left-0 right-0 h-[2px] bg-surface-container-highest" />
 
                 {/* ACTIVE LINE */}
                 <div
-                    className="absolute top-[6px] left-0 h-[2px] bg-primary transition-all"
+                    className="absolute top-[6px] left-0 h-[2px] bg-secondary transition-all"
                     style={{
                         width: `${(currentIndex / (steps.length - 1)) * 100}%`,
                     }}
@@ -52,21 +52,21 @@ export default function PickupTimeline({ status, pickup }) {
 
                             {/* DOT */}
                             <div
-                                className={`w-4 h-4 rounded-full border-2 z-10 transition 
+                                className={`w-4 h-4 rounded-full z-10 transition 
                                 ${active
-                                        ? "bg-primary border-primary"
-                                        : "bg-[#020617] border-gray-600"
+                                        ? "bg-secondary"
+                                        : "bg-surface-container-highest"
                                     }`}
                             />
 
                             {/* LABEL */}
-                            <p className="text-[11px] mt-2 text-gray-400">
+                            <p className="text-xs mt-2 font-medium text-on-surface-variant">
                                 {step.label}
                             </p>
 
                             {/* TIME */}
                             {active && step.time && (
-                                <p className="text-[10px] text-gray-500 mt-1 text-center">
+                                <p className="text-[11px] text-on-surface-variant mt-1 text-center">
                                     {formatTime(step.time)}
                                 </p>
                             )}
