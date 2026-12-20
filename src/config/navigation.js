@@ -29,6 +29,7 @@ export const NAV_ITEMS = {
         { to: "/app/admin/overview", icon: LayoutGrid, label: "Overview" },
         { to: "/app/admin/pickups", icon: Truck, label: "Pickups" },
         { to: "/app/admin", icon: UserPlus, label: "Assign" },
+        { to: "/app/admin/rewards", icon: Gift, label: "Rewards" },
         profile,
     ],
 };

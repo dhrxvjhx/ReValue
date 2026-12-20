@@ -27,6 +27,7 @@ const AgentHistory = lazy(() => import("./pages/AgentHistory"));
 const AgentEarnings = lazy(() => import("./pages/AgentEarnings"));
 const Notifications = lazy(() => import("./pages/Notifications"));
 const Onboarding = lazy(() => import("./pages/Onboarding"));
+const AdminRewards = lazy(() => import("./pages/AdminRewards"));
 const AdminOverview = lazy(() => import("./pages/AdminOverview"));
 
 // V1 served pages at the root (/dashboard), so send old links to /app/*.
@@ -129,6 +130,14 @@ function App() {
           element={
             <RoleProtectedRoute allowedRole="admin">
               <AdminPickups />
+            </RoleProtectedRoute>
+          }
+        />
+        <Route
+          path="admin/rewards"
+          element={
+            <RoleProtectedRoute allowedRole="admin">
+              <AdminRewards />
             </RoleProtectedRoute>
           }
         />

@@ -47,7 +47,7 @@ function RewardHistory() {
                                 key={item.id}
                                 icon={Gift}
                                 title={plain(item.name)}
-                                meta={formatDate(item.createdAt)}
+                                meta={`${formatDate(item.createdAt)}${item.sentAt ? `, emailed ${formatDate(item.sentAt)}` : ""}`}
                             >
                                 <span className="font-headline font-bold tabular-nums">−{item.cost}</span>
                                 <span className="block text-xs text-on-surface-variant">RePoints</span>

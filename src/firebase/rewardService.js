@@ -3,6 +3,7 @@ import {
     query,
     where,
     runTransaction,
+    updateDoc,
     serverTimestamp,
     doc,
     increment
@@ -19,6 +20,18 @@ export const subscribeToRewards = (uid, callback, onError) => {
 
     return subscribe(q, callback, onError);
 };
+
+/* ADMIN: every redeemed reward */
+// shortcut: downloads the whole collection, filter by sentAt on the server once there are thousands
+export const subscribeToAllRewards = (callback, onError) =>
+    subscribe(collection(db, "rewards"), callback, onError);
+
+/* ADMIN: mark a reward as emailed, or pass null to put it back in the queue */
+export const setRewardSent = (rewardId, adminId) =>
+    updateDoc(doc(db, "rewards", rewardId), {
+        sentAt: adminId ? serverTimestamp() : null,
+        sentBy: adminId,
+    });
 
 /* REDEEM REWARD: throws if the balance is too low */
 export const redeemRewardFirestore = (uid, reward) =>

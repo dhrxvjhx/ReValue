@@ -124,7 +124,12 @@ service cloud.firestore {
     }
 
     match /rewards/{id} {
-      allow read: if signedIn() && resource.data.userId == request.auth.uid;
+      allow read: if signedIn() && (resource.data.userId == request.auth.uid || hasRole('admin'));
+
+      // Admins only record that the email went out; name, cost and owner stay fixed
+      allow update: if hasRole('admin')
+        && changed().hasOnly(['sentAt', 'sentBy'])
+        && request.resource.data.sentBy in [null, request.auth.uid];
 
       // Keep these prices the same as the list in src/pages/Rewards.jsx
       allow create: if signedIn()

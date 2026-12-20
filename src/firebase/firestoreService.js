@@ -29,6 +29,9 @@ export const getAgents = async () => {
     }));
 };
 
+/* ADMIN: one user's profile, or undefined */
+export const getUser = async (uid) => (await getDoc(doc(db, "users", uid))).data();
+
 /* USERS WITH A ROLE, counted on the server */
 export const countUsers = async (role) => {
     const q = query(collection(db, "users"), where("role", "==", role));
