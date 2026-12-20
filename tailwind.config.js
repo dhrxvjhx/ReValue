@@ -61,7 +61,10 @@ export default {
       borderRadius: {
         sm: "0.5rem",
         md: "1.5rem",
+        lg: "1.5rem",
         xl: "2rem",
+        "2xl": "2rem",
+        "3xl": "2rem",
       },
       boxShadow: {
         ambient: "0 8px 32px rgba(25, 28, 26, 0.06)",

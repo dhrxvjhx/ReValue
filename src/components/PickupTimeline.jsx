@@ -55,7 +55,7 @@ export default function PickupTimeline({ status, pickup }) {
                                 className={`w-4 h-4 rounded-full z-10 transition 
                                 ${active
                                         ? "bg-secondary"
-                                        : "bg-surface-container-highest"
+                                        : "bg-outline"
                                     }`}
                             />
 

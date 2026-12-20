@@ -1,5 +1,5 @@
 const VARIANTS = {
-    primary: "rounded-full bg-cta text-white shadow-ambient hover:brightness-110",
+    primary: "rounded-full bg-cta text-white shadow-ambient hover:brightness-95",
     secondary: "rounded-md bg-surface-container-highest text-on-surface hover:brightness-95",
     tertiary: "rounded-full text-primary hover:bg-surface-container-high",
     danger: "rounded-full bg-error-container text-on-error-container hover:brightness-95",
