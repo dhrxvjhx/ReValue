@@ -11,7 +11,7 @@ export default function ProgressBar({ value, label }) {
             className="h-3 rounded-full overflow-hidden bg-surface-container-high"
         >
             <div
-                className="h-full rounded-full bg-progress transition-[width] duration-500"
+                className="h-full rounded-full bg-progress transition-[width] duration-500 motion-reduce:transition-none"
                 style={{ width: `${percent}%` }}
             />
         </div>

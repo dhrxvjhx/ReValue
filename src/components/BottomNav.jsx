@@ -26,7 +26,7 @@ function BottomNav() {
                     }
                 >
                     <Icon size={20} aria-hidden="true" />
-                    <span className="text-[11px] font-semibold mt-0.5">{label}</span>
+                    <span className="text-xs font-semibold mt-0.5">{label}</span>
                 </NavLink>
             ))}
         </nav>

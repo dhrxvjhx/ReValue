@@ -1,8 +1,9 @@
 import { NavLink } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { NAV_ITEMS } from "../config/navigation";
+import Logo from "./Logo";
 
-function Sidebar() {
+function Sidebar({ suffix }) {
     const { userData } = useAuth();
     const items = NAV_ITEMS[userData?.role?.toLowerCase()?.trim()];
 
@@ -10,9 +11,9 @@ function Sidebar() {
 
     return (
         <aside className="hidden md:block w-60 shrink-0 sticky top-0 h-[100dvh] px-4 py-6 bg-surface-container-low">
-            <p className="px-4 mb-8 font-headline text-2xl font-extrabold tracking-tight text-primary">
-                ReValue
-            </p>
+            <div className="px-4 mb-8">
+                <Logo suffix={suffix} />
+            </div>
 
             <nav aria-label="Main" className="flex flex-col gap-2">
                 {items.map(({ to, icon: Icon, label }) => (

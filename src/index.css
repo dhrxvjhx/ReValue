@@ -5,10 +5,17 @@
 @layer base {
     body {
         @apply bg-surface text-on-surface font-sans antialiased;
+        accent-color: rgb(var(--secondary));
+        caret-color: rgb(var(--secondary));
     }
 
     h1, h2, h3 {
-        @apply font-headline;
+        @apply font-headline tracking-tight;
+        text-wrap: balance;
+    }
+
+    ::selection {
+        @apply bg-secondary-fixed text-on-secondary-fixed;
     }
 
     :focus-visible {
@@ -21,13 +28,5 @@
     ::-webkit-scrollbar {
         width: 0px;
         background: transparent;
-    }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    *, ::before, ::after {
-        animation-duration: 0.01ms !important;
-        animation-iteration-count: 1 !important;
-        transition-duration: 0.01ms !important;
     }
 }

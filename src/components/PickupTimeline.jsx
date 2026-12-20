@@ -1,79 +1,51 @@
-export default function PickupTimeline({ status, pickup }) {
-    const steps = [
-        {
-            key: "pending",
-            label: "Requested",
-            time: pickup?.createdAt,
-        },
-        {
-            key: "assigned",
-            label: "Assigned",
-            time: pickup?.assignedAt || null,
-        },
-        {
-            key: "completed",
-            label: "Completed",
-            time: pickup?.completedAt,
-        },
-    ];
+import { Check } from "lucide-react";
+import { formatDate, formatTime } from "../config/format";
 
-    const currentIndex = steps.findIndex(s => s.key === status);
+const STEPS = [
+    { key: "pending", label: "Requested", time: "createdAt" },
+    { key: "assigned", label: "Assigned", time: "assignedAt" },
+    { key: "completed", label: "Completed", time: "completedAt" },
+];
 
-    const formatTime = (ts) => {
-        if (!ts) return "";
-        const date = ts.toDate ? ts.toDate() : new Date(ts);
-
-        return date.toLocaleDateString([], { day: "numeric", month: "short" }) +
-            " • " +
-            date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    };
+export default function PickupTimeline({ pickup }) {
+    const current = STEPS.findIndex((s) => s.key === pickup.status);
 
     return (
-        <div className="mt-4">
+        <ol className="grid grid-cols-3">
+            {STEPS.map(({ key, label, time }, index) => {
+                const done = index <= current;
 
-            <div className="relative flex justify-between items-start">
-
-                {/* LINE */}
-                <div className="absolute top-[6px] left-0 right-0 h-[2px] bg-surface-container-highest" />
-
-                {/* ACTIVE LINE */}
-                <div
-                    className="absolute top-[6px] left-0 h-[2px] bg-secondary transition-all"
-                    style={{
-                        width: `${(currentIndex / (steps.length - 1)) * 100}%`,
-                    }}
-                />
-
-                {steps.map((step, index) => {
-                    const active = index <= currentIndex;
-
-                    return (
-                        <div key={step.key} className="flex flex-col items-center w-full">
-
-                            {/* DOT */}
-                            <div
-                                className={`w-4 h-4 rounded-full z-10 transition 
-                                ${active
-                                        ? "bg-secondary"
-                                        : "bg-outline"
-                                    }`}
+                return (
+                    <li
+                        key={key}
+                        aria-current={index === current ? "step" : undefined}
+                        className="relative flex flex-col items-center text-center"
+                    >
+                        {index > 0 && (
+                            <span
+                                aria-hidden="true"
+                                className={`absolute top-[11px] right-1/2 w-full h-0.5 ${done ? "bg-secondary" : "bg-outline"}`}
                             />
-
-                            {/* LABEL */}
-                            <p className="text-xs mt-2 font-medium text-on-surface-variant">
-                                {step.label}
-                            </p>
-
-                            {/* TIME */}
-                            {active && step.time && (
-                                <p className="text-[11px] text-on-surface-variant mt-1 text-center">
-                                    {formatTime(step.time)}
-                                </p>
-                            )}
-                        </div>
-                    );
-                })}
-            </div>
-        </div>
+                        )}
+                        <span
+                            aria-hidden="true"
+                            className={`relative grid place-items-center w-6 h-6 rounded-full ${done ? "bg-secondary text-on-secondary" : "bg-outline"}`}
+                        >
+                            {done && <Check size={14} strokeWidth={3} />}
+                        </span>
+                        <span className={`mt-2 text-xs ${done ? "font-semibold" : "text-on-surface-variant"}`}>
+                            {label}
+                            {!done && <span className="sr-only"> (not yet)</span>}
+                        </span>
+                        {done && pickup[time] && (
+                            <span className="text-xs text-on-surface-variant">
+                                <span className="whitespace-nowrap">{formatDate(pickup[time])}</span>{" "}
+                                <span className="whitespace-nowrap">{formatTime(pickup[time])}</span>
+                            </span>
+                        )}
+                    </li>
+                );
+            })}
+        </ol>
     );
 }

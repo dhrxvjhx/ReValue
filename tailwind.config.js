@@ -45,32 +45,39 @@ export default {
     "./src/**/*.{js,ts,jsx,tsx}",
   ],
   theme: {
+    // The only corner sizes in DESIGN.md
+    borderRadius: {
+      DEFAULT: "0.5rem",
+      sm: "0.5rem",
+      md: "1.5rem",
+      xl: "2rem",
+      full: "9999px",
+    },
     extend: {
       colors: {
         ...colors,
         "secondary-fixed": "#c8eead",
         "on-secondary-fixed": "#092100",
-        // V1 names, removed once every screen is redesigned
-        darkBg: "#0F172A",
-        glass: "rgba(255,255,255,0.05)",
       },
       fontFamily: {
         headline: ['"Plus Jakarta Sans"', "sans-serif"],
         sans: ["Inter", "sans-serif"],
       },
-      borderRadius: {
-        sm: "0.5rem",
-        md: "1.5rem",
-        lg: "1.5rem",
-        xl: "2rem",
-        "2xl": "2rem",
-        "3xl": "2rem",
-      },
       boxShadow: {
         ambient: "0 8px 32px rgba(25, 28, 26, 0.06)",
       },
+      keyframes: {
+        fade: { from: { opacity: 0 } },
+        enter: { from: { opacity: 0, transform: "translateY(8px)" } },
+      },
+      animation: {
+        fade: "fade 200ms ease-out",
+        enter: "enter 250ms cubic-bezier(0.16, 1, 0.3, 1)",
+      },
       backgroundImage: {
         cta: "linear-gradient(135deg, #4d6245, #657b5c)",
+        hero: "linear-gradient(135deg, #364d24, #4d6245)",
+        charcoal: "linear-gradient(135deg, #2e312f, #304e1e)",
         progress: "linear-gradient(90deg, rgb(var(--primary)), rgb(var(--secondary)))",
       },
     },
