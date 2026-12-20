@@ -138,7 +138,8 @@ function Profile() {
                 </Card>
             )}
 
-            <div className="grid grid-cols-3 gap-3">
+            {/* Rupee amounts need a full row on phones */}
+            <div className={`grid gap-3 ${role === "agent" ? "grid-cols-2 sm:grid-cols-3 [&>:last-child]:col-span-2 sm:[&>:last-child]:col-span-1" : "grid-cols-3"}`}>
                 {stats?.map((stat) => <Stat key={stat.label} {...stat} />)}
             </div>
 

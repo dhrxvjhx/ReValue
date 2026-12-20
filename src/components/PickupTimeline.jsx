@@ -39,8 +39,8 @@ export default function PickupTimeline({ pickup }) {
                         </span>
                         {done && pickup[time] && (
                             <span className="text-xs text-on-surface-variant">
-                                <span className="whitespace-nowrap">{formatDate(pickup[time])}</span>{" "}
-                                <span className="whitespace-nowrap">{formatTime(pickup[time])}</span>
+                                <span className="block">{formatDate(pickup[time])}</span>
+                                <span className="block">{formatTime(pickup[time])}</span>
                             </span>
                         )}
                     </li>
