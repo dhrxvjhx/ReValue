@@ -1,5 +1,4 @@
 import { useState, useEffect } from "react";
-import { motion } from "framer-motion";
 import {
     signInWithEmailAndPassword,
     createUserWithEmailAndPassword,
@@ -7,10 +6,14 @@ import {
     updateProfile,
 } from "firebase/auth";
 import { auth } from "../firebase/firebase";
-import { useNavigate, useLocation } from "react-router-dom";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 import toast from "react-hot-toast";
 import { useAuth } from "../context/AuthContext";
 import { createUserIfNotExists, applyReferral } from "../firebase/firestoreService";
+import Button from "../components/ui/Button";
+import Input from "../components/ui/Input";
+import Logo from "../components/Logo";
+import { useTitle } from "../config/useTitle";
 
 function Auth() {
     const [isLogin, setIsLogin] = useState(true);
@@ -21,6 +24,8 @@ function Auth() {
     const [loading, setLoading] = useState(false);
     const [success, setSuccess] = useState(false);
 
+    useTitle(isLogin ? "Log in" : "Sign up");
+
     const navigate = useNavigate();
     const location = useLocation();
 
@@ -28,7 +33,7 @@ function Auth() {
 
     const redirectPath = location.state?.from?.pathname;
 
-    // 🔁 REDIRECT AFTER LOGIN / REGISTER
+    // REDIRECT AFTER LOGIN / REGISTER
     useEffect(() => {
         if (!currentUser || !userData || !success) return;
 
@@ -39,7 +44,7 @@ function Auth() {
         }
     }, [currentUser, userData, success, navigate, redirectPath]);
 
-    // 🔐 FORGOT PASSWORD
+    // FORGOT PASSWORD
     const handleForgotPassword = async () => {
         if (!email) {
             toast.error("Enter your email first");
@@ -48,9 +53,9 @@ function Auth() {
 
         try {
             await sendPasswordResetEmail(auth, email);
-            toast.success("📩 Reset email sent!");
+            toast.success("Reset email sent. Check your inbox.");
         } catch (error) {
-            let message = "Something went wrong";
+            let message = "Something went wrong. Check your connection and try again.";
 
             switch (error.code) {
                 case "auth/user-not-found":
@@ -65,13 +70,13 @@ function Auth() {
         }
     };
 
-    // 🎁 REFERRAL: a problem here must not fail the sign-up itself
+    // REFERRAL: a problem here must not fail the sign-up itself
     const handleReferral = async (newUserId) => {
         if (!referralInput.trim()) return;
 
         try {
             if (await applyReferral(referralInput, newUserId)) {
-                toast.success("Referral applied 🎁");
+                toast.success("Referral applied");
             } else {
                 toast.error("Referral code not found");
             }
@@ -81,7 +86,7 @@ function Auth() {
         }
     };
 
-    // 🔥 MAIN SUBMIT
+    // MAIN SUBMIT
     const handleSubmit = async (e) => {
         e.preventDefault();
 
@@ -95,9 +100,9 @@ function Auth() {
                 await createUserIfNotExists(user);
                 toast.success("Welcome back!");
             } else {
-                // 🛑 NAME VALIDATION
+                // NAME VALIDATION
                 if (!name.trim()) {
-                    toast.error("Enter valid name");
+                    toast.error("Enter your name");
                     return;
                 }
 
@@ -109,15 +114,15 @@ function Auth() {
 
                 const user = userCredential.user;
 
-                // ✅ SAVE DISPLAY NAME
+                // SAVE DISPLAY NAME
                 await updateProfile(user, {
                     displayName: name,
                 });
 
-                // ✅ CREATE USER IN FIRESTORE
+                // CREATE USER IN FIRESTORE
                 await createUserIfNotExists(user, name);
 
-                // 🎁 APPLY REFERRAL
+                // APPLY REFERRAL
                 await handleReferral(user.uid);
 
                 toast.success("Account created successfully!");
@@ -125,7 +130,7 @@ function Auth() {
 
             setSuccess(true);
         } catch (error) {
-            let message = "Something went wrong";
+            let message = "Something went wrong. Check your connection and try again.";
 
             switch (error.code) {
                 case "auth/email-already-in-use":
@@ -153,95 +158,91 @@ function Auth() {
     };
 
     return (
-        <div className="min-h-screen bg-darkBg flex items-center justify-center px-4 text-white">
-            <motion.div
-                initial={{ opacity: 0, y: 25 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="bg-glass backdrop-blur-xl border border-white/10 rounded-3xl p-8 w-full max-w-md space-y-6"
-            >
-                <h2 className="text-2xl font-bold text-center">
-                    {isLogin ? "Welcome Back" : "Create Account"}
-                </h2>
+        <div className="flex flex-col items-center justify-center min-h-[100dvh] px-4 py-10 bg-gradient-to-b from-secondary-container/60 to-surface">
+            <Link to="/" className="inline-flex items-center min-h-11 mb-6">
+                <Logo />
+            </Link>
 
-                {/* TOGGLE */}
-                <div className="flex bg-white/5 rounded-xl p-1">
-                    <button
-                        onClick={() => setIsLogin(true)}
-                        className={`flex-1 py-2 rounded-lg ${isLogin ? "bg-primary text-black font-semibold" : "text-gray-300"
-                            }`}
-                    >
-                        Login
-                    </button>
+            <main className="w-full max-w-md p-6 md:p-8 rounded-xl bg-surface-container-lowest shadow-ambient">
+                <h1 className="text-3xl font-extrabold">
+                    {isLogin ? "Welcome back" : "Join ReValue"}
+                </h1>
+                <p className="mt-2 text-on-surface-variant">
+                    {isLogin
+                        ? "Log in to book pickups and spend your RePoints."
+                        : "Create an account to book your first pickup."}
+                </p>
 
-                    <button
-                        onClick={() => setIsLogin(false)}
-                        className={`flex-1 py-2 rounded-lg ${!isLogin ? "bg-primary text-black font-semibold" : "text-gray-300"
-                            }`}
-                    >
-                        Register
-                    </button>
+                <div role="group" aria-label="Log in or sign up" className="flex gap-1 mt-6 p-1 rounded-full bg-surface-container-high">
+                    {[["Log in", true], ["Sign up", false]].map(([label, value]) => (
+                        <button
+                            key={label}
+                            type="button"
+                            aria-pressed={isLogin === value}
+                            onClick={() => setIsLogin(value)}
+                            className={`flex-1 min-h-11 rounded-full text-sm font-semibold transition-colors ${isLogin === value
+                                ? "bg-secondary-fixed text-on-secondary-fixed"
+                                : "text-on-surface-variant hover:bg-surface-container-highest"
+                                }`}
+                        >
+                            {label}
+                        </button>
+                    ))}
                 </div>
 
-                {/* FORM */}
-                <form onSubmit={handleSubmit} className="space-y-4">
+                <form onSubmit={handleSubmit} className="mt-6 space-y-5">
                     {!isLogin && (
-                        <input
+                        <Input
+                            label="Full name"
                             type="text"
-                            placeholder="Full Name"
-                            className="w-full p-3 bg-[#1f2937] rounded-xl"
+                            autoComplete="name"
+                            value={name}
                             onChange={(e) => setName(e.target.value)}
                             required
                         />
                     )}
 
-                    <input
+                    <Input
+                        label="Email"
                         type="email"
-                        placeholder="Email"
-                        className="w-full p-3 bg-[#1f2937] rounded-xl"
+                        autoComplete="email"
+                        value={email}
                         onChange={(e) => setEmail(e.target.value)}
                         required
                     />
 
-                    <input
+                    <Input
+                        label="Password"
                         type="password"
-                        placeholder="Password"
-                        className="w-full p-3 bg-[#1f2937] rounded-xl"
+                        autoComplete={isLogin ? "current-password" : "new-password"}
+                        hint={isLogin ? undefined : "At least 6 characters"}
+                        value={password}
                         onChange={(e) => setPassword(e.target.value)}
                         required
                     />
 
                     {!isLogin && (
-                        <input
+                        <Input
+                            label="Referral code (optional)"
                             type="text"
-                            placeholder="Referral Code (optional)"
+                            autoComplete="off"
+                            hint="You get 20 RePoints, and your friend gets 50"
                             value={referralInput}
                             onChange={(e) => setReferralInput(e.target.value)}
-                            className="w-full p-3 bg-[#1f2937] rounded-xl"
                         />
                     )}
 
-                    <button
-                        disabled={loading}
-                        className="w-full py-3 bg-primary text-black rounded-xl font-semibold disabled:opacity-50"
-                    >
-                        {loading
-                            ? "Please wait..."
-                            : isLogin
-                                ? "Login"
-                                : "Create Account"}
-                    </button>
+                    <Button type="submit" disabled={loading} className="w-full min-h-14 !text-base">
+                        {loading ? "Please wait…" : isLogin ? "Log in" : "Create account"}
+                    </Button>
                 </form>
 
-                {/* FORGOT PASSWORD */}
                 {isLogin && (
-                    <button
-                        onClick={handleForgotPassword}
-                        className="text-sm text-gray-400 hover:text-primary"
-                    >
-                        Forgot Password?
-                    </button>
+                    <Button variant="tertiary" onClick={handleForgotPassword} className="w-full mt-2">
+                        Forgot password?
+                    </Button>
                 )}
-            </motion.div>
+            </main>
         </div>
     );
 }
