@@ -26,7 +26,9 @@ function RewardHistory() {
             <PageHeader
                 title="Redeemed rewards"
                 action={<Button to="/app/rewards" variant="secondary" className="shrink-0">All rewards</Button>}
-            />
+            >
+                We send the details of each reward to <span className="break-words">{currentUser?.email}</span>.
+            </PageHeader>
 
             {!history ? (
                 <SkeletonCard failed={failed} what="rewards" />

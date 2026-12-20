@@ -33,7 +33,7 @@ function Rewards() {
 
         try {
             await redeemRewardFirestore(currentUser.uid, reward);
-            toast.success(`${plain(reward.name)} redeemed`);
+            toast.success(`${plain(reward.name)} redeemed. Watch your email for it.`);
         } catch (err) {
             console.error(err);
             toast.error("Could not redeem. No points were taken.");
@@ -118,6 +118,9 @@ function Rewards() {
                     <p>
                         This costs {confirming.cost} RePoints. You will have{" "}
                         {(availablePoints - confirming.cost).toLocaleString()} left.
+                    </p>
+                    <p className="mt-2 break-words">
+                        We send the details to <strong>{currentUser.email}</strong>.
                     </p>
                     <p className="mt-2 text-on-surface-variant">This cannot be undone.</p>
                 </ConfirmDialog>
