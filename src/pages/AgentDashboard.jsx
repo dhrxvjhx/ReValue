@@ -4,25 +4,29 @@ import { useAuth } from "../context/AuthContext";
 import {
     collection,
     query,
-    where,
-    onSnapshot
+    where
 } from "firebase/firestore";
 import { db } from "../firebase/firebase";
+import { subscribe } from "../firebase/subscribe";
 import { completePickup } from "../firebase/pickupService";
 import toast from "react-hot-toast";
 import PickupSummary from "../components/PickupSummary";
 import Button from "../components/ui/Button";
 import Card from "../components/ui/Card";
+import ConfirmDialog from "../components/ui/ConfirmDialog";
 import EmptyState from "../components/ui/EmptyState";
 import Hero from "../components/ui/Hero";
 import Input from "../components/ui/Input";
 import PageHeader from "../components/ui/PageHeader";
 import SkeletonCard from "../components/ui/SkeletonCard";
+import { bySchedule } from "../config/format";
+import { calculatePoints, isFarOff } from "../config/points";
 
 function AgentDashboard() {
     const { currentUser } = useAuth();
     const [assignedPickups, setAssignedPickups] = useState(null);
     const [loadingId, setLoadingId] = useState(null);
+    const [failed, setFailed] = useState(false);
 
     useEffect(() => {
         if (!currentUser) return;
@@ -33,15 +37,12 @@ function AgentDashboard() {
             where("status", "==", "assigned")
         );
 
-        const unsubscribe = onSnapshot(q, (snapshot) => {
-            const data = snapshot.docs.map(doc => ({
-                id: doc.id,
-                ...doc.data(),
-            }));
-            setAssignedPickups(data);
-        });
-
-        return () => unsubscribe();
+        return subscribe(
+            q,
+            // Next stop first
+            (data) => setAssignedPickups(data.sort(bySchedule)),
+            () => setFailed(true)
+        );
     }, [currentUser]);
 
     const handleComplete = async (pickup, weights, proofFile) => {
@@ -64,7 +65,7 @@ function AgentDashboard() {
             <PageHeader title="Assigned pickups" />
 
             {!assignedPickups ? (
-                <SkeletonCard />
+                <SkeletonCard failed={failed} />
             ) : assignedPickups.length === 0 ? (
                 <EmptyState
                     icon={ClipboardList}
@@ -103,12 +104,17 @@ function PickupCard({ pickup, onComplete, loading }) {
         pickup.items?.map(i => ({
             type: i.type,
             estimated: i.estimated,
-            actual: i.estimated || ""
+            actual: ""
         })) || []
     );
 
     const [proofFile, setProofFile] = useState(null);
     const [imagePreview, setImagePreview] = useState(null);
+    const [confirming, setConfirming] = useState(false);
+
+    const points = calculatePoints(weights);
+    const kg = Math.round(weights.reduce((sum, w) => sum + Number(w.actual || 0), 0) * 10) / 10;
+    const farOff = weights.filter((w) => isFarOff(w.estimated, w.actual));
 
     const handleChange = (index, value) =>
         setWeights(weights.map((w, i) => (i === index ? { ...w, actual: value } : w)));
@@ -126,6 +132,11 @@ function PickupCard({ pickup, onComplete, loading }) {
 
         if (weights.some(w => !(Number(w.actual) > 0))) {
             toast.error("Enter valid weights for all items");
+            return;
+        }
+
+        if (farOff.length > 0) {
+            setConfirming(true);
             return;
         }
 
@@ -202,10 +213,38 @@ function PickupCard({ pickup, onComplete, loading }) {
                     />
                 </label>
 
+                <p role="status" className="flex items-baseline justify-between gap-4 font-semibold">
+                    Total {kg} kg
+                    <span className="font-headline text-lg font-bold text-secondary tabular-nums">
+                        {points.toLocaleString()} RePoints
+                    </span>
+                </p>
+
                 <Button type="submit" disabled={loading} className="w-full min-h-14 !text-base">
                     {loading ? "Completing…" : "Mark as completed"}
                 </Button>
             </form>
+
+            {confirming && (
+                <ConfirmDialog
+                    title="Is this weight right?"
+                    cancelLabel="Check again"
+                    confirmLabel="Yes, complete"
+                    onConfirm={() => onComplete(pickup, weights, proofFile)}
+                    onClose={() => setConfirming(false)}
+                >
+                    <ul className="space-y-1">
+                        {farOff.map((w) => (
+                            <li key={w.type}>
+                                <strong><span className="capitalize">{w.type}</span>: {w.actual} kg</strong>, the student estimated {w.estimated} kg
+                            </li>
+                        ))}
+                    </ul>
+                    <p className="mt-3 text-on-surface-variant">
+                        The student gets {points.toLocaleString()} RePoints. This cannot be undone.
+                    </p>
+                </ConfirmDialog>
+            )}
         </Card>
     );
 }

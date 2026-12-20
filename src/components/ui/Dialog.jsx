@@ -1,7 +1,8 @@
 import { useEffect, useRef } from "react";
 import { X } from "lucide-react";
 
-/* Native dialog: focus trap, Escape and the backdrop come from the browser */
+/* Native dialog: focus trap, Escape and the backdrop come from the browser.
+   !m-auto keeps it centred when the parent uses space-y */
 export default function Dialog({ title, onClose, children }) {
     const ref = useRef(null);
 
@@ -17,7 +18,7 @@ export default function Dialog({ title, onClose, children }) {
             onClose={onClose}
             onClick={(e) => e.target === ref.current && ref.current.close()}
             aria-labelledby="dialog-title"
-            className="w-[calc(100%-2rem)] max-w-lg max-h-[80dvh] p-0 rounded-xl bg-surface-container-lowest text-on-surface shadow-ambient backdrop:bg-black/60"
+            className="!m-auto w-[calc(100%-2rem)] max-w-lg max-h-[80dvh] p-0 rounded-xl bg-surface-container-lowest text-on-surface shadow-ambient backdrop:bg-black/60"
         >
             <div className="p-6">
                 <div className="flex items-center justify-between gap-4 mb-4">

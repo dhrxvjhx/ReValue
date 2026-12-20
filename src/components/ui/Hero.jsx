@@ -1,7 +1,7 @@
 /* The one saturated card a screen may have, with its icon as a watermark */
 export default function Hero({ icon: Icon, tone = "bg-cta", className = "", children }) {
     return (
-        <div className={`relative overflow-hidden rounded-xl p-6 md:p-8 text-white shadow-ambient ${tone} ${className}`}>
+        <div className={`relative overflow-hidden rounded-xl p-6 md:p-8 text-white shadow-ambient [&_:focus-visible]:outline-secondary-fixed ${tone} ${className}`}>
             {Icon && (
                 <Icon
                     aria-hidden="true"

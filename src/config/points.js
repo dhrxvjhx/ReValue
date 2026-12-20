@@ -6,6 +6,10 @@ export const calculatePoints = (weights) =>
         weights.reduce((sum, w) => sum + Number(w.actual || 0), 0) * POINTS_PER_KG
     );
 
+/* Three times over or under the estimate is more likely a typo than a bad guess */
+export const isFarOff = (estimated, actual) =>
+    Number(actual) > Number(estimated) * 3 || Number(actual) < Number(estimated) / 3;
+
 export const sumPoints = (pickups) =>
     pickups.reduce((sum, p) => sum + (p.pointsEarned || 0), 0);
 

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { calculatePoints, pointsByWeek } from "./points.js";
+import { calculatePoints, isFarOff, pointsByWeek } from "./points.js";
 
 const on = (date, pointsEarned) => ({
     pointsEarned,
@@ -26,4 +26,11 @@ test("weeks start on Monday and months never mix", () => {
         weeks.map((w) => [w.start.getMonth() + 1, w.start.getDate(), w.points]),
         [[11, 2, 10], [11, 30, 12], [12, 7, 1]]
     );
+});
+
+test("isFarOff flags a slipped decimal point, not a rough guess", () => {
+    assert.equal(isFarOff("2.5", "250"), true);
+    assert.equal(isFarOff("2.5", "0.25"), true);
+    assert.equal(isFarOff("2.5", "4"), false);
+    assert.equal(isFarOff("2.5", "7.5"), false);
 });

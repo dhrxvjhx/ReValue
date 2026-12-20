@@ -4,6 +4,7 @@ import toast from "react-hot-toast";
 import { useAuth } from "../context/AuthContext";
 import { redeemRewardFirestore } from "../firebase/rewardService";
 import Button from "../components/ui/Button";
+import ConfirmDialog from "../components/ui/ConfirmDialog";
 import Hero from "../components/ui/Hero";
 import PageHeader from "../components/ui/PageHeader";
 import ProgressBar from "../components/ui/ProgressBar";
@@ -20,6 +21,7 @@ const REWARDS = [
 function Rewards() {
     const { currentUser, userData } = useAuth();
     const [redeeming, setRedeeming] = useState(null);
+    const [confirming, setConfirming] = useState(null);
 
     const availablePoints =
         (userData?.totalPoints || 0) - (userData?.redeemedPoints || 0);
@@ -90,7 +92,7 @@ function Rewards() {
                                             </>
                                         ) : (
                                             <Button
-                                                onClick={() => handleRedeem(reward)}
+                                                onClick={() => setConfirming(reward)}
                                                 disabled={redeeming !== null}
                                                 aria-label={`Redeem ${name}`}
                                                 className="w-full"
@@ -105,6 +107,21 @@ function Rewards() {
                     })}
                 </ul>
             </Section>
+
+            {confirming && (
+                <ConfirmDialog
+                    title={`Redeem ${plain(confirming.name)}?`}
+                    confirmLabel="Redeem"
+                    onConfirm={() => handleRedeem(confirming)}
+                    onClose={() => setConfirming(null)}
+                >
+                    <p>
+                        This costs {confirming.cost} RePoints. You will have{" "}
+                        {(availablePoints - confirming.cost).toLocaleString()} left.
+                    </p>
+                    <p className="mt-2 text-on-surface-variant">This cannot be undone.</p>
+                </ConfirmDialog>
+            )}
         </div>
     );
 }

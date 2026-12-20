@@ -34,6 +34,8 @@ function SubmitWaste() {
             return;
         }
 
+        // Keep the weights in this step's own history entry, so browser Back finds them
+        navigate("/app/submit", { replace: true, state: { items } });
         navigate("/app/schedule", { state: { items } });
     };
 

@@ -13,7 +13,7 @@ import Input from "../components/ui/Input";
 import ListRow from "../components/ui/ListRow";
 import PageHeader from "../components/ui/PageHeader";
 import { calculatePoints } from "../config/points";
-import { parseSchedule } from "../config/format";
+import { parseSchedule, slotTime } from "../config/format";
 
 const SLOTS = ["9AM - 11AM", "11AM - 1PM", "2PM - 4PM", "4PM - 6PM"];
 
@@ -25,13 +25,23 @@ function Schedule() {
 
     const items = location.state?.items;
 
-    const [date, setDate] = useState("");
-    const [saving, setSaving] = useState(false);
-    const [reviewing, setReviewing] = useState(false);
-    const [timeSlot, setTimeSlot] = useState(SLOTS[0]);
+    // The review step is its own history entry, so browser Back returns to the date
+    const reviewing = Boolean(location.state?.reviewing);
 
-    // Local date as YYYY-MM-DD
-    const today = new Date().toLocaleDateString("en-CA");
+    const [date, setDate] = useState(location.state?.date || "");
+    const [saving, setSaving] = useState(false);
+    const [chosenSlot, setChosenSlot] = useState(location.state?.timeSlot || SLOTS[0]);
+
+    const now = new Date();
+    const isOpen = (day, slot) => slotTime(`${day} | ${slot}`, 1) > now;
+
+    // Local date as YYYY-MM-DD, or tomorrow once today's last window is over
+    const firstDay = new Date(now);
+    if (!isOpen(now.toLocaleDateString("en-CA"), SLOTS.at(-1))) firstDay.setDate(now.getDate() + 1);
+    const minDate = firstDay.toLocaleDateString("en-CA");
+
+    const openSlots = SLOTS.filter((slot) => isOpen(date, slot));
+    const timeSlot = openSlots.includes(chosenSlot) ? chosenSlot : openSlots[0];
 
     // Prevent direct access
     useEffect(() => {
@@ -51,8 +61,8 @@ function Schedule() {
     const handleReview = (e) => {
         e.preventDefault();
 
-        if (!date || date < today) {
-            toast.error("Select today or a later date");
+        if (!date || date < minDate) {
+            toast.error(`Select ${parseSchedule(minDate).date} or a later date`);
             return;
         }
 
@@ -62,11 +72,31 @@ function Schedule() {
             return;
         }
 
-        setReviewing(true);
+        const booking = { items, date, timeSlot };
+
+        navigate("/app/schedule", { replace: true, state: booking });
+        navigate("/app/schedule", { state: { ...booking, reviewing: true } });
     };
 
     const handleConfirm = async () => {
+        // The page can sit open past the window it shows
+        if (!isOpen(date, location.state.timeSlot)) {
+            toast.error("That pickup time is over. Choose another one.");
+            navigate(-1);
+            return;
+        }
+
+        // Offline, Firestore waits for a connection instead of failing
+        if (!navigator.onLine) {
+            toast.error("You are offline. Nothing was booked, try again when you are connected.");
+            return;
+        }
+
         setSaving(true);
+        const timer = setTimeout(
+            () => toast.loading("Still waiting for a connection. Keep this page open, your pickup is not booked yet.", { id: "slow" }),
+            8000
+        );
 
         try {
             await createPickup({
@@ -77,11 +107,14 @@ function Schedule() {
             });
 
             toast.success("Pickup booked");
-            navigate("/app");
+            navigate("/app", { replace: true });
         } catch (error) {
             console.error("Error creating pickup:", error);
             toast.error("Could not book the pickup. Try again.");
             setSaving(false);
+        } finally {
+            clearTimeout(timer);
+            toast.dismiss("slow");
         }
     };
 
@@ -94,7 +127,8 @@ function Schedule() {
                 <BookingSteps current={3} />
 
                 <PageHeader title="Check and confirm" tabTitle="Confirm pickup">
-                    An agent will be assigned once you confirm.
+                    An agent will be assigned once you confirm. Check the day and time first: you
+                    cannot change or cancel a booking in the app.
                 </PageHeader>
 
                 <Card>
@@ -104,12 +138,12 @@ function Schedule() {
 
                 <ul className="space-y-3">
                     <ListRow icon={CalendarDays} title={day} meta={slot} />
-                    <ListRow icon={MapPin} title={userData.address} meta="Pickup address" />
+                    <ListRow icon={MapPin} title={userData?.address} meta="Pickup address" />
                     <ListRow icon={Gift} title={`About ${points} RePoints`} meta="Final amount after weighing" />
                 </ul>
 
                 <div className="flex gap-3">
-                    <Button variant="secondary" onClick={() => setReviewing(false)} disabled={saving} className="min-h-14">
+                    <Button variant="secondary" onClick={() => navigate(-1)} disabled={saving} className="min-h-14">
                         Back
                     </Button>
                     <Button onClick={handleConfirm} disabled={saving} className="flex-1 min-h-14 !text-base">
@@ -132,7 +166,7 @@ function Schedule() {
                 <Input
                     label="Date"
                     type="date"
-                    min={today}
+                    min={minDate}
                     value={date}
                     onChange={(e) => setDate(e.target.value)}
                 />
@@ -144,13 +178,17 @@ function Schedule() {
                             <Chip
                                 key={slot}
                                 active={timeSlot === slot}
-                                onClick={() => setTimeSlot(slot)}
+                                onClick={() => setChosenSlot(slot)}
+                                disabled={!openSlots.includes(slot)}
                                 className="min-h-12"
                             >
                                 {slot}
                             </Chip>
                         ))}
                     </div>
+                    {openSlots.length < SLOTS.length && (
+                        <p className="mt-3 text-sm text-on-surface-variant">Crossed-out times are already over.</p>
+                    )}
                 </fieldset>
             </Card>
 
