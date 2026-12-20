@@ -1,5 +1,7 @@
 import { useAuth } from "../context/AuthContext";
 import { useState, useEffect } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import toast from "react-hot-toast";
 import { doc, updateDoc } from "firebase/firestore";
 import { db } from "../firebase/firebase";
 import { getTheme, setTheme } from "../config/theme";
@@ -8,12 +10,15 @@ import Chip from "../components/ui/Chip";
 
 function Settings() {
     const { currentUser, userData } = useAuth();
+    const navigate = useNavigate();
+
+    // Set when Schedule sent the user here to add an address mid-booking
+    const items = useLocation().state?.items;
 
     const [form, setForm] = useState({
         name: "",
         phone: "",
         address: "",
-        notifications: true,
     });
 
     useEffect(() => {
@@ -22,13 +27,20 @@ function Settings() {
                 name: userData.name || "",
                 phone: userData.phone || "",
                 address: userData.address || "",
-                notifications: userData.notifications ?? true,
             });
         }
     }, [userData]);
 
     const save = async () => {
-        await updateDoc(doc(db, "users", currentUser.uid), form);
+        try {
+            await updateDoc(doc(db, "users", currentUser.uid), form);
+            toast.success("Settings saved");
+
+            if (items && form.address) navigate("/app/schedule", { state: { items } });
+        } catch (err) {
+            console.error(err);
+            toast.error("Could not save. Try again.");
+        }
     };
 
     return (
@@ -43,10 +55,6 @@ function Settings() {
 
             <Section title="Address">
                 <Input label="Address" value={form.address} onChange={v => setForm({ ...form, address: v })} />
-            </Section>
-
-            <Section title="Preferences">
-                <Toggle label="Notifications" value={form.notifications} onChange={v => setForm({ ...form, notifications: v })} />
             </Section>
 
             <ThemePicker />
@@ -117,21 +125,6 @@ function Input({ label, value, onChange }) {
                 onChange={(e) => onChange(e.target.value)}
                 className="w-full bg-[#111827] p-3 rounded-xl"
             />
-        </div>
-    );
-}
-
-function Toggle({ label, value, onChange }) {
-    return (
-        <div className="flex justify-between items-center">
-            <p>{label}</p>
-            <div
-                onClick={() => onChange(!value)}
-                className={`w-10 h-5 rounded-full p-1 cursor-pointer ${value ? "bg-primary" : "bg-gray-600"
-                    }`}
-            >
-                <div className="w-4 h-4 bg-white rounded-full" />
-            </div>
         </div>
     );
 }

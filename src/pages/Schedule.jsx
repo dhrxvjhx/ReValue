@@ -2,6 +2,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useState, useEffect } from "react";
 import { createPickup } from "../firebase/pickupService";
 import { useAuth } from "../context/AuthContext";
+import toast from "react-hot-toast";
 
 function Schedule() {
     const location = useLocation();
@@ -12,7 +13,11 @@ function Schedule() {
     const items = location.state?.items;
 
     const [date, setDate] = useState("");
+    const [saving, setSaving] = useState(false);
     const [timeSlot, setTimeSlot] = useState("9AM - 11AM");
+
+    // Local date as YYYY-MM-DD
+    const today = new Date().toLocaleDateString("en-CA");
 
     // Prevent direct access
     useEffect(() => {
@@ -24,19 +29,21 @@ function Schedule() {
     if (!items) return null;
 
     const handleConfirm = async () => {
-        if (!date) {
-            alert("Please select a date");
+        if (!date || date < today) {
+            toast.error("Select today or a later date");
             return;
         }
 
         // 🔥 ADDRESS CHECK (VERY IMPORTANT)
         if (!userData?.address) {
-            alert("Please add your address in Profile before scheduling pickup");
-            navigate("/app/profile");
+            toast.error("Add your address first, then save to continue booking");
+            navigate("/app/settings", { state: { items } });
             return;
         }
 
         const scheduledDate = `${date} | ${timeSlot}`;
+
+        setSaving(true);
 
         try {
             await createPickup({
@@ -49,6 +56,8 @@ function Schedule() {
             navigate("/app");
         } catch (error) {
             console.error("Error creating pickup:", error);
+            toast.error("Could not book the pickup. Try again.");
+            setSaving(false);
         }
     };
 
@@ -61,6 +70,7 @@ function Schedule() {
                 <label className="text-sm text-gray-400">Select Date</label>
                 <input
                     type="date"
+                    min={today}
                     value={date}
                     onChange={(e) => setDate(e.target.value)}
                     className="w-full mt-2 p-2 bg-[#1f2937] rounded"
@@ -85,9 +95,10 @@ function Schedule() {
             {/* CONFIRM BUTTON */}
             <button
                 onClick={handleConfirm}
-                className="w-full py-3 bg-primary rounded-xl"
+                disabled={saving}
+                className="w-full py-3 bg-primary rounded-xl disabled:opacity-50"
             >
-                Confirm Pickup
+                {saving ? "Booking..." : "Confirm Pickup"}
             </button>
         </div>
     );

@@ -5,14 +5,8 @@ import {
     markNotificationAsRead
 } from "../firebase/notificationService";
 import { db } from "../firebase/firebase";
-import {
-    collection,
-    query,
-    where,
-    getDocs,
-    deleteDoc,
-    doc
-} from "firebase/firestore";
+import { deleteDoc, doc } from "firebase/firestore";
+import toast from "react-hot-toast";
 
 function Notifications() {
     const { currentUser } = useAuth();
@@ -42,16 +36,16 @@ function Notifications() {
     };
 
     const clearAll = async () => {
-        const q = query(
-            collection(db, "notifications"),
-            where("userId", "==", currentUser.uid)
-        );
+        if (!window.confirm("Delete all notifications? This cannot be undone.")) return;
 
-        const snapshot = await getDocs(q);
-
-        snapshot.forEach(async (docSnap) => {
-            await deleteDoc(doc(db, "notifications", docSnap.id));
-        });
+        try {
+            await Promise.all(
+                notifications.map((n) => deleteDoc(doc(db, "notifications", n.id)))
+            );
+        } catch (err) {
+            console.error(err);
+            toast.error("Some notifications could not be deleted");
+        }
     };
 
     return (
