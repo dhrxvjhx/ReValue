@@ -4,10 +4,10 @@ import { useAuth } from "../context/AuthContext";
 import {
     collection,
     query,
-    where,
-    onSnapshot
+    where
 } from "firebase/firestore";
 import { db } from "../firebase/firebase";
+import { subscribe } from "../firebase/subscribe";
 import Card from "../components/ui/Card";
 import EmptyState from "../components/ui/EmptyState";
 import Hero from "../components/ui/Hero";
@@ -24,6 +24,7 @@ const rupees = (points) => `₹${(points * RUPEES_PER_POINT).toFixed(2)}`;
 function AgentEarnings() {
     const { currentUser } = useAuth();
     const [pickups, setPickups] = useState(null);
+    const [failed, setFailed] = useState(false);
 
     useEffect(() => {
         if (!currentUser) return;
@@ -34,15 +35,7 @@ function AgentEarnings() {
             where("status", "==", "completed")
         );
 
-        const unsubscribe = onSnapshot(q, (snapshot) => {
-            const data = snapshot.docs.map(doc => ({
-                id: doc.id,
-                ...doc.data()
-            }));
-            setPickups(data);
-        });
-
-        return () => unsubscribe();
+        return subscribe(q, setPickups, () => setFailed(true));
     }, [currentUser]);
 
     const completed = [...(pickups || [])].sort(
@@ -61,18 +54,18 @@ function AgentEarnings() {
 
             <Hero icon={Banknote}>
                 <p className="font-medium">Total earnings</p>
-                <p className="mt-1 font-headline text-5xl font-extrabold tabular-nums">{rupees(totalPoints)}</p>
+                <p className="mt-1 font-headline text-5xl font-extrabold tabular-nums">{pickups ? rupees(totalPoints) : "–"}</p>
                 <p className="mt-4 text-sm">₹{RUPEES_PER_POINT.toFixed(2)} for every point you verify</p>
             </Hero>
 
             <div className="grid grid-cols-3 gap-3">
-                <Stat icon={Package} label="Pickups" value={totalPickups} />
-                <Stat icon={Sparkles} label="Points" value={totalPoints} />
-                <Stat icon={TrendingUp} label="Average" value={avgPoints} />
+                <Stat icon={Package} label="Pickups" value={pickups ? totalPickups : "–"} />
+                <Stat icon={Sparkles} label="Points" value={pickups ? totalPoints : "–"} />
+                <Stat icon={TrendingUp} label="Average" value={pickups ? avgPoints : "–"} />
             </div>
 
             {!pickups ? (
-                <SkeletonCard />
+                <SkeletonCard failed={failed} what="earnings" />
             ) : completed.length === 0 ? (
                 <EmptyState
                     icon={Banknote}

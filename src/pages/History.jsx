@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { Recycle } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
-import { collection, query, where, onSnapshot } from "firebase/firestore";
+import { collection, query, where } from "firebase/firestore";
 import { db } from "../firebase/firebase";
+import { subscribe } from "../firebase/subscribe";
 import PickupSummary from "../components/PickupSummary";
 import PickupTimeline from "../components/PickupTimeline";
 import WasteTags from "../components/WasteTags";
@@ -15,6 +16,7 @@ import SkeletonCard from "../components/ui/SkeletonCard";
 function History() {
     const { currentUser } = useAuth();
     const [pickups, setPickups] = useState(null);
+    const [failed, setFailed] = useState(false);
 
     useEffect(() => {
         if (!currentUser) return;
@@ -24,23 +26,12 @@ function History() {
             where("userId", "==", currentUser.uid)
         );
 
-        const unsubscribe = onSnapshot(q, (snapshot) => {
-            const data = snapshot.docs.map(doc => ({
-                id: doc.id,
-                ...doc.data(),
-            }));
-
+        return subscribe(
+            q,
             // Latest first
-            data.sort((a, b) => {
-                const t1 = a.createdAt?.seconds || 0;
-                const t2 = b.createdAt?.seconds || 0;
-                return t2 - t1;
-            });
-
-            setPickups(data);
-        });
-
-        return () => unsubscribe();
+            (data) => setPickups(data.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0))),
+            () => setFailed(true)
+        );
     }, [currentUser]);
 
     return (
@@ -48,7 +39,7 @@ function History() {
             <PageHeader title="Pickup history" />
 
             {!pickups ? (
-                <SkeletonCard />
+                <SkeletonCard failed={failed} />
             ) : pickups.length === 0 ? (
                 <EmptyState
                     icon={Recycle}

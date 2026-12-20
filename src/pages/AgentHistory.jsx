@@ -5,10 +5,10 @@ import {
     collection,
     query,
     where,
-    onSnapshot,
     orderBy
 } from "firebase/firestore";
 import { db } from "../firebase/firebase";
+import { subscribe } from "../firebase/subscribe";
 import EmptyState from "../components/ui/EmptyState";
 import ListRow from "../components/ui/ListRow";
 import PageHeader from "../components/ui/PageHeader";
@@ -21,6 +21,7 @@ import { formatDay, formatTime, pickupMaterials, pickupWeight } from "../config/
 function AgentHistory() {
     const { currentUser } = useAuth();
     const [completed, setCompleted] = useState(null);
+    const [failed, setFailed] = useState(false);
 
     useEffect(() => {
         if (!currentUser) return;
@@ -32,22 +33,7 @@ function AgentHistory() {
             orderBy("completedAt", "desc")
         );
 
-        const unsubscribe = onSnapshot(
-            q,
-            (snapshot) => {
-                const data = snapshot.docs.map(doc => ({
-                    id: doc.id,
-                    ...doc.data(),
-                }));
-                setCompleted(data);
-            },
-            (error) => {
-                console.error("Agent history error:", error);
-                setCompleted([]);
-            }
-        );
-
-        return () => unsubscribe();
+        return subscribe(q, setCompleted, () => setFailed(true));
     }, [currentUser]);
 
     const days = new Map();
@@ -63,12 +49,12 @@ function AgentHistory() {
             <PageHeader title="Completed pickups" tabTitle="History" />
 
             <div className="grid grid-cols-2 gap-4">
-                <Stat icon={Package} label="Pickups today" value={today.length} />
-                <Stat icon={Sparkles} label="Points today" value={sumPoints(today)} />
+                <Stat icon={Package} label="Pickups today" value={completed ? today.length : "–"} />
+                <Stat icon={Sparkles} label="Points today" value={completed ? sumPoints(today) : "–"} />
             </div>
 
             {!completed ? (
-                <SkeletonCard />
+                <SkeletonCard failed={failed} />
             ) : completed.length === 0 ? (
                 <EmptyState
                     icon={CircleCheck}

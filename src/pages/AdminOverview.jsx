@@ -11,6 +11,7 @@ import Button from "../components/ui/Button";
 import Card from "../components/ui/Card";
 import Hero from "../components/ui/Hero";
 import PageHeader from "../components/ui/PageHeader";
+import SkeletonCard from "../components/ui/SkeletonCard";
 import Stat from "../components/ui/Stat";
 
 const RECENT = 200;
@@ -42,7 +43,8 @@ const loadStats = async () => {
 };
 
 function AdminOverview() {
-    const [pickups, setPickups] = useState([]);
+    const [pickups, setPickups] = useState(null);
+    const [failed, setFailed] = useState(false);
     const [stats, setStats] = useState(null);
 
     // Every change to a recent pickup also refreshes the totals
@@ -54,13 +56,13 @@ function AdminOverview() {
                     console.error(error);
                     toast.error("Failed to load totals");
                 });
-            }),
+            }, () => setFailed(true)),
         []
     );
 
     const weightByType = {};
 
-    pickups.forEach(p => {
+    pickups?.forEach(p => {
         p.items?.forEach(item => {
             weightByType[item.type] = (weightByType[item.type] || 0) + Number(item.estimated || 0);
         });
@@ -68,6 +70,15 @@ function AdminOverview() {
 
     const materials = Object.entries(weightByType).sort(([, a], [, b]) => b - a);
     const heaviest = materials[0]?.[1] || 1;
+
+    if (failed && !pickups) {
+        return (
+            <div className="space-y-8">
+                <PageHeader title="Overview" />
+                <SkeletonCard failed what="the overview" />
+            </div>
+        );
+    }
 
     return (
         <div className="space-y-8">
@@ -96,7 +107,9 @@ function AdminOverview() {
                 <p className="mt-1 text-sm text-on-surface-variant">
                     Estimated kg in the latest {RECENT} pickups
                 </p>
-                {materials.length === 0 ? (
+                {!pickups ? (
+                    <p className="mt-6 text-on-surface-variant">Loading…</p>
+                ) : materials.length === 0 ? (
                     <p className="mt-6 text-on-surface-variant">No pickups yet</p>
                 ) : (
                     <ul className="mt-6 space-y-5">

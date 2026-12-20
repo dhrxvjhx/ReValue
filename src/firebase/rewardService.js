@@ -2,29 +2,22 @@ import {
     collection,
     query,
     where,
-    onSnapshot,
     runTransaction,
     serverTimestamp,
     doc,
     increment
 } from "firebase/firestore";
+import { subscribe } from "./subscribe";
 import { db } from "./firebase";
 
 /* SUBSCRIBE TO REWARD HISTORY */
-export const subscribeToRewards = (uid, callback) => {
+export const subscribeToRewards = (uid, callback, onError) => {
     const q = query(
         collection(db, "rewards"),
         where("userId", "==", uid)
     );
 
-    return onSnapshot(q, (snapshot) => {
-        const data = snapshot.docs.map(doc => ({
-            id: doc.id,
-            ...doc.data()
-        }));
-
-        callback(data);
-    });
+    return subscribe(q, callback, onError);
 };
 
 /* REDEEM REWARD: throws if the balance is too low */

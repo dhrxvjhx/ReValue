@@ -17,31 +17,30 @@ import Input from "../components/ui/Input";
 import PageHeader from "../components/ui/PageHeader";
 import Section from "../components/ui/Section";
 import SkeletonCard from "../components/ui/SkeletonCard";
+import { bySchedule } from "../config/format";
 
 function AdminPanel() {
     const { currentUser } = useAuth();
 
-    const [pickups, setPickups] = useState([]);
+    const [pickups, setPickups] = useState(null);
     const [agents, setAgents] = useState([]);
-    const [loading, setLoading] = useState(true);
+    const [failed, setFailed] = useState(false);
 
     useEffect(() => {
-        const onError = (err) => {
+        getAgents().then(setAgents).catch((err) => {
             console.error(err);
-            toast.error("Failed to load data");
-            setLoading(false);
-        };
+            toast.error("Could not load the agents. Reload the page to assign pickups.");
+        });
 
-        getAgents().then(setAgents).catch(onError);
-
-        return subscribeToOpenPickups((data) => {
-            setPickups(data);
-            setLoading(false);
-        }, onError);
+        return subscribeToOpenPickups(
+            // Soonest collection first
+            (data) => setPickups(data.sort(bySchedule)),
+            () => setFailed(true)
+        );
     }, []);
 
-    const pending = pickups.filter(p => p.status === "pending");
-    const assigned = pickups.filter(p => p.status === "assigned");
+    const pending = pickups?.filter(p => p.status === "pending");
+    const assigned = pickups?.filter(p => p.status === "assigned");
 
     const handleAssign = async (pickupId, agentId) => {
         try {
@@ -58,8 +57,8 @@ function AdminPanel() {
         <div className="space-y-8">
             <PageHeader title="Assign pickups" />
 
-            {loading ? (
-                <SkeletonCard />
+            {!pickups ? (
+                <SkeletonCard failed={failed} />
             ) : (
                 <>
                     <Section title={`Waiting for an agent (${pending.length})`}>

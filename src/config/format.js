@@ -23,6 +23,19 @@ export const parseSchedule = (scheduledDate = "") => {
     };
 };
 
+/* "9AM - 11AM" on that day as milliseconds: edge 0 is the start, 1 the end. Unreadable dates sort last. */
+export const slotTime = (scheduledDate = "", edge = 0) => {
+    const [raw, slot = ""] = scheduledDate.split("|").map((part) => part.trim());
+    const time = slot.split("-")[edge] || "";
+    const date = new Date(`${raw}T00:00`);
+
+    date.setHours((parseInt(time) % 12 || 0) + (time.includes("PM") ? 12 : 0));
+
+    return isNaN(date) ? Number.MAX_SAFE_INTEGER : date.getTime();
+};
+
+export const bySchedule = (a, b) => slotTime(a.scheduledDate) - slotTime(b.scheduledDate);
+
 /* Verified weight once collected, the student's estimate before that */
 export const pickupWeight = (pickup) =>
     Math.round(

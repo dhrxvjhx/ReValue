@@ -9,13 +9,13 @@ import {
     updateDoc,
     doc,
     increment,
-    onSnapshot,
     runTransaction,
     getCountFromServer
 } from "firebase/firestore";
 import { calculatePoints } from "../config/points";
 import { createNotification } from "./notificationService";
 import { uploadImage } from "./imageService";
+import { subscribe } from "./subscribe";
 import { db } from "./firebase";
 
 const pickupsRef = collection(db, "pickups");
@@ -37,17 +37,6 @@ export const createPickup = async (pickupData) => {
     return pickupRef.id;
 };
 
-const subscribe = (q, callback, onError) =>
-    onSnapshot(
-        q,
-        (snapshot) =>
-            callback(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }))),
-        (error) => {
-            console.error("Realtime error:", error);
-            onError?.(error);
-        }
-    );
-
 /* ADMIN: pickups still waiting for an agent or a collection */
 export const subscribeToOpenPickups = (callback, onError) =>
     subscribe(
@@ -57,8 +46,8 @@ export const subscribeToOpenPickups = (callback, onError) =>
     );
 
 /* ADMIN: newest pickups of any status */
-export const subscribeToRecentPickups = (max, callback) =>
-    subscribe(query(pickupsRef, orderBy("createdAt", "desc"), limit(max)), callback);
+export const subscribeToRecentPickups = (max, callback, onError) =>
+    subscribe(query(pickupsRef, orderBy("createdAt", "desc"), limit(max)), callback, onError);
 
 const count = async (...filters) =>
     (await getCountFromServer(query(pickupsRef, ...filters))).data().count;

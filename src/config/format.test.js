@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { plain, parseSchedule, pickupWeight, pickupMaterials, formatDay } from "./format.js";
+import { bySchedule, plain, parseSchedule, slotTime, pickupWeight, pickupMaterials, formatDay } from "./format.js";
 
 const at = (date) => ({ toDate: () => date });
 
@@ -33,4 +33,16 @@ test("formatDay uses the local calendar day", () => {
     assert.equal(formatDay(at(new Date(2026, 0, 1, 0, 5)), now), "Today");
     assert.equal(formatDay(at(new Date(2025, 11, 31, 23, 50)), now), "Yesterday");
     assert.equal(formatDay(null, now), "Earlier");
+});
+
+test("slotTime reads both ends of a window and sorts bad values last", () => {
+    const at = (h) => new Date(2026, 11, 20, h).getTime();
+    assert.equal(slotTime("2026-12-20 | 9AM - 11AM"), at(9));
+    assert.equal(slotTime("2026-12-20 | 11AM - 1PM", 1), at(13));
+    assert.equal(slotTime("2026-12-20 | 12PM - 2PM"), at(12));
+
+    const rows = [undefined, "2026-12-20 | 2PM - 4PM", "soon", "2026-12-20 | 9AM - 11AM", "2026-12-19 | 4PM - 6PM"];
+    assert.deepEqual(rows.map((scheduledDate) => ({ scheduledDate })).sort(bySchedule).map((r) => r.scheduledDate), [
+        "2026-12-19 | 4PM - 6PM", "2026-12-20 | 9AM - 11AM", "2026-12-20 | 2PM - 4PM", undefined, "soon",
+    ]);
 });

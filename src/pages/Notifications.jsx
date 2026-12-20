@@ -23,16 +23,12 @@ function Notifications() {
 
     const [notifications, setNotifications] = useState(null);
     const [filter, setFilter] = useState("unread");
+    const [failed, setFailed] = useState(false);
 
     useEffect(() => {
         if (!currentUser) return;
 
-        const unsubscribe = subscribeToNotifications(
-            currentUser.uid,
-            setNotifications
-        );
-
-        return () => unsubscribe();
+        return subscribeToNotifications(currentUser.uid, setNotifications, () => setFailed(true));
     }, [currentUser]);
 
     const filtered =
@@ -80,7 +76,7 @@ function Notifications() {
             </div>
 
             {!filtered ? (
-                <SkeletonCard />
+                <SkeletonCard failed={failed} what="notifications" />
             ) : filtered.length === 0 ? (
                 <EmptyState
                     icon={Bell}

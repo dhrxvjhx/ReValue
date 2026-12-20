@@ -13,16 +13,12 @@ function RewardHistory() {
     const { currentUser } = useAuth();
 
     const [history, setHistory] = useState(null);
+    const [failed, setFailed] = useState(false);
 
     useEffect(() => {
         if (!currentUser) return;
 
-        const unsubscribe = subscribeToRewards(
-            currentUser.uid,
-            setHistory
-        );
-
-        return () => unsubscribe();
+        return subscribeToRewards(currentUser.uid, setHistory, () => setFailed(true));
     }, [currentUser]);
 
     return (
@@ -33,7 +29,7 @@ function RewardHistory() {
             />
 
             {!history ? (
-                <SkeletonCard />
+                <SkeletonCard failed={failed} what="rewards" />
             ) : history.length === 0 ? (
                 <EmptyState
                     icon={Gift}

@@ -19,8 +19,9 @@ const FILTERS = [
 function AdminPickups() {
     const [pickups, setPickups] = useState(null);
     const [filter, setFilter] = useState("all");
+    const [failed, setFailed] = useState(false);
 
-    useEffect(() => subscribeToRecentPickups(50, setPickups), []);
+    useEffect(() => subscribeToRecentPickups(50, setPickups, () => setFailed(true)), []);
 
     const shown = pickups?.filter(p => filter === "all" || p.status === filter);
 
@@ -37,7 +38,7 @@ function AdminPickups() {
             </div>
 
             {!shown ? (
-                <SkeletonCard />
+                <SkeletonCard failed={failed} />
             ) : shown.length === 0 ? (
                 <EmptyState
                     icon={Truck}

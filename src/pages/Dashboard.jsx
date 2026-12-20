@@ -2,8 +2,9 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Trophy, History, Lightbulb, Leaf, Plus, Recycle, TreeDeciduous, CalendarClock } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
-import { collection, query, where, onSnapshot } from "firebase/firestore";
+import { collection, query, where } from "firebase/firestore";
 import { db } from "../firebase/firebase";
+import { subscribe } from "../firebase/subscribe";
 import PickupTimeline from "../components/PickupTimeline";
 import PickupSummary from "../components/PickupSummary";
 import Button from "../components/ui/Button";
@@ -18,7 +19,7 @@ import Section from "../components/ui/Section";
 import SkeletonCard from "../components/ui/SkeletonCard";
 import Stat from "../components/ui/Stat";
 import { getLevel } from "../config/gamification";
-import { formatDate, pickupMaterials, pickupWeight } from "../config/format";
+import { bySchedule, formatDate, pickupMaterials, pickupWeight } from "../config/format";
 import { TIPS } from "../config/tips";
 
 const SHORTCUTS = [
@@ -35,6 +36,7 @@ function Dashboard() {
 
     // null until the first answer arrives
     const [pickups, setPickups] = useState(null);
+    const [failed, setFailed] = useState(false);
 
     useEffect(() => {
         if (!currentUser) return;
@@ -44,16 +46,7 @@ function Dashboard() {
             where("userId", "==", currentUser.uid)
         );
 
-        const unsubscribe = onSnapshot(q, (snapshot) => {
-            const data = snapshot.docs.map((doc) => ({
-                id: doc.id,
-                ...doc.data(),
-            }));
-
-            setPickups(data);
-        });
-
-        return () => unsubscribe();
+        return subscribe(q, setPickups, () => setFailed(true));
     }, [currentUser]);
 
     const totalPoints = userData?.totalPoints || 0;
@@ -70,11 +63,7 @@ function Dashboard() {
 
     const activePickup = pickups
         ?.filter(p => p.status !== "completed")
-        .sort((a, b) => {
-            const dateA = new Date(a.scheduledDate?.split("|")[0] || 0);
-            const dateB = new Date(b.scheduledDate?.split("|")[0] || 0);
-            return dateA - dateB;
-        })[0];
+        .sort(bySchedule)[0];
 
     const completed = (pickups || [])
         .filter(p => p.status === "completed")
@@ -135,7 +124,7 @@ function Dashboard() {
             <div className="grid gap-8 md:grid-cols-2">
                 <Section title="Next pickup">
                     {!pickups ? (
-                        <SkeletonCard />
+                        <SkeletonCard failed={failed} />
                     ) : !activePickup ? (
                         <EmptyState
                             icon={CalendarClock}
@@ -159,7 +148,7 @@ function Dashboard() {
                     )}
                 >
                     {!pickups ? (
-                        <SkeletonCard />
+                        <SkeletonCard failed={failed} what="recent activity" />
                     ) : completed.length === 0 ? (
                         <EmptyState
                             icon={Recycle}
