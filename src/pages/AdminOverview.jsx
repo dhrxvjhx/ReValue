@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { CircleCheck, Clock, Recycle, Truck, UserCog, Users } from "lucide-react";
 import toast from "react-hot-toast";
 import {
     subscribeToRecentPickups,
@@ -6,16 +7,11 @@ import {
     countCompletedByAgent
 } from "../firebase/pickupService";
 import { getAgents, getLeaderboard, countUsers } from "../firebase/firestoreService";
-
-import {
-    BarChart,
-    Bar,
-    XAxis,
-    YAxis,
-    Tooltip,
-    ResponsiveContainer,
-    CartesianGrid
-} from "recharts";
+import Button from "../components/ui/Button";
+import Card from "../components/ui/Card";
+import Hero from "../components/ui/Hero";
+import PageHeader from "../components/ui/PageHeader";
+import Stat from "../components/ui/Stat";
 
 const RECENT = 200;
 
@@ -62,113 +58,107 @@ function AdminOverview() {
         []
     );
 
-    // 🔥 CHART DATA
-    const typeMap = {};
+    const weightByType = {};
 
     pickups.forEach(p => {
         p.items?.forEach(item => {
-            if (!typeMap[item.type]) typeMap[item.type] = 0;
-            typeMap[item.type] += Number(item.estimated || 0);
+            weightByType[item.type] = (weightByType[item.type] || 0) + Number(item.estimated || 0);
         });
     });
 
-    const chartData = Object.keys(typeMap).map(key => ({
-        type: key,
-        weight: typeMap[key]
-    }));
+    const materials = Object.entries(weightByType).sort(([, a], [, b]) => b - a);
+    const heaviest = materials[0]?.[1] || 1;
 
     return (
         <div className="space-y-8">
+            <PageHeader title="Overview" />
 
-            <h2 className="text-2xl font-semibold">📊 Admin Dashboard</h2>
+            <Hero icon={Recycle} tone="bg-charcoal">
+                <p className="font-medium">All pickups</p>
+                <p className="mt-1 font-headline text-5xl font-extrabold tabular-nums">{stats?.total ?? "–"}</p>
+                {stats?.pending > 0 && (
+                    <Button to="/app/admin" variant="light" className="mt-6">
+                        Assign {stats.pending} waiting
+                    </Button>
+                )}
+            </Hero>
 
-            {/* 🔥 STATS */}
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-                <Stat title="📦 Total" value={stats?.total ?? "–"} />
-                <Stat title="✅ Completed" value={stats?.completed ?? "–"} />
-                <Stat title="⏳ Pending" value={stats?.pending ?? "–"} />
-                <Stat title="🚚 Assigned" value={stats?.assigned ?? "–"} />
-                <Stat title="👥 Users" value={stats?.users ?? "–"} />
-                <Stat title="🧑‍🔧 Agents" value={stats?.agents ?? "–"} />
+            <div className="grid grid-cols-2 gap-4 md:grid-cols-5">
+                <Stat icon={Clock} label="Requested" value={stats?.pending ?? "–"} />
+                <Stat icon={Truck} label="Assigned" value={stats?.assigned ?? "–"} />
+                <Stat icon={CircleCheck} label="Completed" value={stats?.completed ?? "–"} />
+                <Stat icon={Users} label="Students" value={stats?.users ?? "–"} />
+                <Stat icon={UserCog} label="Agents" value={stats?.agents ?? "–"} />
             </div>
 
-            {/* 🔥 CHART */}
-            <Card title={`Waste Distribution (latest ${RECENT} pickups)`}>
-                <div className="w-full h-[260px]">
-                    <ResponsiveContainer>
-                        <BarChart data={chartData}>
-                            <CartesianGrid strokeDasharray="3 3" stroke="#1f2937" />
-                            <XAxis dataKey="type" stroke="#9CA3AF" />
-                            <YAxis stroke="#9CA3AF" />
-                            <Tooltip
-                                contentStyle={{
-                                    backgroundColor: "#020617",
-                                    border: "1px solid #1f2937",
-                                    borderRadius: "10px"
-                                }}
-                            />
-                            <Bar dataKey="weight" fill="#22C55E" radius={[6, 6, 0, 0]} />
-                        </BarChart>
-                    </ResponsiveContainer>
-                </div>
+            <Card>
+                <h2 className="text-lg font-bold">Waste by material</h2>
+                <p className="mt-1 text-sm text-on-surface-variant">
+                    Estimated kg in the latest {RECENT} pickups
+                </p>
+                {materials.length === 0 ? (
+                    <p className="mt-6 text-on-surface-variant">No pickups yet</p>
+                ) : (
+                    <ul className="mt-6 space-y-5">
+                        {materials.map(([type, weight]) => (
+                            <li key={type}>
+                                <div className="flex justify-between gap-4 mb-2">
+                                    <span className="font-semibold capitalize">{type}</span>
+                                    <span className="font-headline font-bold tabular-nums">
+                                        {Math.round(weight * 10) / 10} kg
+                                    </span>
+                                </div>
+                                <div aria-hidden="true" className="h-3 rounded-full overflow-hidden bg-surface-container-high">
+                                    <div
+                                        className="h-full rounded-full bg-secondary"
+                                        style={{ width: `${(weight / heaviest) * 100}%` }}
+                                    />
+                                </div>
+                            </li>
+                        ))}
+                    </ul>
+                )}
             </Card>
 
-            {/* 🔥 LOWER GRID */}
-            <div className="grid md:grid-cols-2 gap-4">
-
-                <Card title="🏆 Top Users">
-                    {stats?.topUsers.map(u => (
-                        <Row
-                            key={u.id}
-                            label={u.name || "Anonymous"}
-                            value={`${u.totalPoints || 0} pts`}
-                        />
-                    ))}
-                </Card>
-
-                <Card title="🚚 Top Agents">
-                    {stats?.topAgents.map(a => (
-                        <Row
-                            key={a.id}
-                            label={a.name || a.email}
-                            value={`${a.completed} completed`}
-                        />
-                    ))}
-                </Card>
-
+            <div className="grid gap-5 md:grid-cols-2">
+                <Ranking
+                    title="Top agents"
+                    rows={stats?.topAgents.map(a => ({
+                        id: a.id,
+                        name: a.name || a.email,
+                        value: `${a.completed} completed`,
+                    }))}
+                />
+                <Ranking
+                    title="Top students"
+                    rows={stats?.topUsers.map(u => ({
+                        id: u.id,
+                        name: u.name || "Anonymous",
+                        value: `${u.totalPoints || 0} XP`,
+                    }))}
+                />
             </div>
-
         </div>
     );
 }
 
-/* 🔹 STAT */
-function Stat({ title, value }) {
+function Ranking({ title, rows }) {
     return (
-        <div className="bg-[#111827] border border-white/10 p-4 rounded-2xl shadow-md">
-            <p className="text-xs text-gray-400">{title}</p>
-            <p className="text-2xl font-semibold mt-2">{value}</p>
-        </div>
-    );
-}
-
-/* 🔹 CARD */
-function Card({ title, children }) {
-    return (
-        <div className="bg-[#111827] border border-white/10 p-5 rounded-2xl shadow-md space-y-4">
-            <h3 className="text-sm text-gray-400">{title}</h3>
-            {children}
-        </div>
-    );
-}
-
-/* 🔹 ROW */
-function Row({ label, value }) {
-    return (
-        <div className="flex justify-between text-sm py-1">
-            <span className="font-medium">{label}</span>
-            <span className="text-gray-400">{value}</span>
-        </div>
+        <Card>
+            <h2 className="mb-4 text-lg font-bold">{title}</h2>
+            {rows?.length === 0 && <p className="text-on-surface-variant">No one yet</p>}
+            <ol className="space-y-4">
+                {rows?.map(({ id, name, value }, index) => (
+                    <li key={id} className="flex items-center gap-4">
+                        <span className="grid place-items-center shrink-0 w-10 h-10 rounded-full bg-surface-container-high font-headline font-bold">
+                            {index + 1}
+                        </span>
+                        <span className="flex-1 min-w-0 font-semibold break-words">{name}</span>
+                        <span className="text-sm text-on-surface-variant tabular-nums">{value}</span>
+                    </li>
+                ))}
+            </ol>
+        </Card>
     );
 }
 
