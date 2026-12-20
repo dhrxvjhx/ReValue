@@ -1,20 +1,34 @@
 import { useLocation, useNavigate } from "react-router-dom";
 import { useState, useEffect } from "react";
+import { ArrowRight, CalendarDays, Gift, MapPin } from "lucide-react";
 import { createPickup } from "../firebase/pickupService";
 import { useAuth } from "../context/AuthContext";
 import toast from "react-hot-toast";
+import BookingSteps from "../components/BookingSteps";
+import WasteTags from "../components/WasteTags";
+import Button from "../components/ui/Button";
+import Card from "../components/ui/Card";
+import Chip from "../components/ui/Chip";
+import Input from "../components/ui/Input";
+import ListRow from "../components/ui/ListRow";
+import PageHeader from "../components/ui/PageHeader";
+import { calculatePoints } from "../config/points";
+import { parseSchedule } from "../config/format";
+
+const SLOTS = ["9AM - 11AM", "11AM - 1PM", "2PM - 4PM", "4PM - 6PM"];
 
 function Schedule() {
     const location = useLocation();
     const navigate = useNavigate();
 
-    const { currentUser, userData } = useAuth(); // 🔥 IMPORTANT
+    const { currentUser, userData } = useAuth();
 
     const items = location.state?.items;
 
     const [date, setDate] = useState("");
     const [saving, setSaving] = useState(false);
-    const [timeSlot, setTimeSlot] = useState("9AM - 11AM");
+    const [reviewing, setReviewing] = useState(false);
+    const [timeSlot, setTimeSlot] = useState(SLOTS[0]);
 
     // Local date as YYYY-MM-DD
     const today = new Date().toLocaleDateString("en-CA");
@@ -26,23 +40,32 @@ function Schedule() {
         }
     }, [items, navigate]);
 
+    useEffect(() => {
+        window.scrollTo(0, 0);
+    }, [reviewing]);
+
     if (!items) return null;
 
-    const handleConfirm = async () => {
+    const scheduledDate = `${date} | ${timeSlot}`;
+
+    const handleReview = (e) => {
+        e.preventDefault();
+
         if (!date || date < today) {
             toast.error("Select today or a later date");
             return;
         }
 
-        // 🔥 ADDRESS CHECK (VERY IMPORTANT)
         if (!userData?.address) {
             toast.error("Add your address first, then save to continue booking");
             navigate("/app/settings", { state: { items } });
             return;
         }
 
-        const scheduledDate = `${date} | ${timeSlot}`;
+        setReviewing(true);
+    };
 
+    const handleConfirm = async () => {
         setSaving(true);
 
         try {
@@ -50,9 +73,10 @@ function Schedule() {
                 userId: currentUser.uid,
                 items,
                 scheduledDate,
-                address: userData.address, // 🔥 ADD THIS
+                address: userData.address,
             });
 
+            toast.success("Pickup booked");
             navigate("/app");
         } catch (error) {
             console.error("Error creating pickup:", error);
@@ -61,46 +85,89 @@ function Schedule() {
         }
     };
 
-    return (
-        <div className="space-y-6">
-            <h2 className="text-2xl font-bold">Schedule Pickup</h2>
+    if (reviewing) {
+        const { date: day, slot } = parseSchedule(scheduledDate);
+        const points = calculatePoints(items.map(({ estimated }) => ({ actual: estimated })));
 
-            {/* DATE */}
-            <div>
-                <label className="text-sm text-gray-400">Select Date</label>
-                <input
+        return (
+            <div className="space-y-8">
+                <BookingSteps current={3} />
+
+                <PageHeader title="Check and confirm" tabTitle="Confirm pickup">
+                    An agent will be assigned once you confirm.
+                </PageHeader>
+
+                <Card>
+                    <h2 className="mb-4 text-lg font-bold">Your waste</h2>
+                    <WasteTags pickup={{ items }} />
+                </Card>
+
+                <ul className="space-y-3">
+                    <ListRow icon={CalendarDays} title={day} meta={slot} />
+                    <ListRow icon={MapPin} title={userData.address} meta="Pickup address" />
+                    <ListRow icon={Gift} title={`About ${points} RePoints`} meta="Final amount after weighing" />
+                </ul>
+
+                <div className="flex gap-3">
+                    <Button variant="secondary" onClick={() => setReviewing(false)} disabled={saving} className="min-h-14">
+                        Back
+                    </Button>
+                    <Button onClick={handleConfirm} disabled={saving} className="flex-1 min-h-14 !text-base">
+                        {saving ? "Booking…" : "Confirm pickup"}
+                    </Button>
+                </div>
+            </div>
+        );
+    }
+
+    return (
+        <form onSubmit={handleReview} className="space-y-8">
+            <BookingSteps current={2} />
+
+            <PageHeader title="When should we come?" tabTitle="Schedule pickup">
+                Choose a day and a two-hour window.
+            </PageHeader>
+
+            <Card className="space-y-6">
+                <Input
+                    label="Date"
                     type="date"
                     min={today}
                     value={date}
                     onChange={(e) => setDate(e.target.value)}
-                    className="w-full mt-2 p-2 bg-[#1f2937] rounded"
                 />
-            </div>
 
-            {/* TIME SLOT */}
-            <div>
-                <label className="text-sm text-gray-400">Select Time Slot</label>
-                <select
-                    value={timeSlot}
-                    onChange={(e) => setTimeSlot(e.target.value)}
-                    className="w-full mt-2 p-2 bg-[#1f2937] rounded"
+                <fieldset>
+                    <legend className="mb-2 text-sm font-medium text-on-surface-variant">Time</legend>
+                    <div className="grid grid-cols-2 gap-3">
+                        {SLOTS.map((slot) => (
+                            <Chip
+                                key={slot}
+                                active={timeSlot === slot}
+                                onClick={() => setTimeSlot(slot)}
+                                className="min-h-12"
+                            >
+                                {slot}
+                            </Chip>
+                        ))}
+                    </div>
+                </fieldset>
+            </Card>
+
+            <div className="flex gap-3">
+                <Button
+                    variant="secondary"
+                    onClick={() => navigate("/app/submit", { state: { items } })}
+                    className="min-h-14"
                 >
-                    <option>9AM - 11AM</option>
-                    <option>11AM - 1PM</option>
-                    <option>2PM - 4PM</option>
-                    <option>4PM - 6PM</option>
-                </select>
+                    Back
+                </Button>
+                <Button type="submit" className="flex-1 min-h-14 !text-base">
+                    Review pickup
+                    <ArrowRight size={20} aria-hidden="true" />
+                </Button>
             </div>
-
-            {/* CONFIRM BUTTON */}
-            <button
-                onClick={handleConfirm}
-                disabled={saving}
-                className="w-full py-3 bg-primary rounded-xl disabled:opacity-50"
-            >
-                {saving ? "Booking..." : "Confirm Pickup"}
-            </button>
-        </div>
+        </form>
     );
 }
 
