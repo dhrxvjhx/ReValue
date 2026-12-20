@@ -136,9 +136,9 @@ function Dashboard() {
 
             {/* QUICK ACTIONS */}
             <div className="grid grid-cols-3 gap-3">
-                <QuickAction icon={Trophy} label="Leaderboard" path="/leaderboard" />
-                <QuickAction icon={History} label="History" path="/history" />
-                <QuickAction icon={Lightbulb} label="Tips" path="/tips" />
+                <QuickAction icon={Trophy} label="Leaderboard" path="/app/leaderboard" />
+                <QuickAction icon={History} label="History" path="/app/history" />
+                <QuickAction icon={Lightbulb} label="Tips" path="/app/tips" />
             </div>
 
             {/* 🔥 IMPACT CARD */}

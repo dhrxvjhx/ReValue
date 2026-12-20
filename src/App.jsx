@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Routes, Route } from "react-router-dom";
+import { Routes, Route, Navigate, useLocation } from "react-router-dom";
 
 import Layout from "./components/Layout";
 import Landing from "./pages/Landing";
@@ -33,6 +33,12 @@ import {
   saveFcmToken,
 } from "./firebase/firebase";
 import { useAuth } from "./context/AuthContext";
+
+// V1 served pages at the root (/dashboard), so send old links to /app/*.
+function LegacyRedirect() {
+  const { pathname, search } = useLocation();
+  return <Navigate to={`/app${pathname}${search}`} replace />;
+}
 
 function App() {
   const { currentUser } = useAuth();
@@ -146,7 +152,11 @@ function App() {
             </RoleProtectedRoute>
           }
         />
+
+        <Route path="*" element={<Navigate to="/app" replace />} />
       </Route>
+
+      <Route path="*" element={<LegacyRedirect />} />
     </Routes>
   );
 }
