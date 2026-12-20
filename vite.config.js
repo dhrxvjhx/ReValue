@@ -16,8 +16,8 @@ export default defineConfig({
         name: 'ReValue',
         short_name: 'ReValue',
         description: 'Gamified Waste to Rewards Platform',
-        theme_color: '#0F172A',
-        background_color: '#0F172A',
+        theme_color: '#4d6245',
+        background_color: '#f8faf6',
         display: 'standalone',
         start_url: '/app',
 
