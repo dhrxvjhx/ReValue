@@ -4,7 +4,7 @@ import { useAuth } from "../context/AuthContext";
 const RoleProtectedRoute = ({ children, allowedRole }) => {
     const { userData, loading } = useAuth();
 
-    if (loading) return <div className="p-6 text-on-surface-variant">Loading...</div>;
+    if (loading) return <p role="status" className="p-6 text-on-surface-variant">Loading…</p>;
 
     if (userData?.role !== allowedRole) {
         return <Navigate to="/app" replace />;

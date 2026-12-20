@@ -4,32 +4,29 @@ import { Routes, Route, Navigate, useLocation } from "react-router-dom";
 import Layout from "./components/Layout";
 import Landing from "./pages/Landing";
 
-import Dashboard from "./pages/Dashboard";
-import History from "./pages/History";
-import SubmitWaste from "./pages/SubmitWaste";
-import Rewards from "./pages/Rewards";
-import Leaderboard from "./pages/Leaderboard";
-import AdminPanel from "./pages/AdminPanel";
-import Schedule from "./pages/Schedule";
-import Profile from "./pages/Profile";
-import RewardHistory from "./pages/RewardHistory";
-import Tips from "./pages/Tips";
-import Auth from "./pages/Auth";
-import Settings from "./pages/Settings";
-import AgentDashboard from "./pages/AgentDashboard";
-import AdminPickups from "./pages/AdminPickups";
-import AgentHistory from "./pages/AgentHistory";
-import AgentEarnings from "./pages/AgentEarnings";
-import Notifications from "./pages/Notifications";
-import Onboarding from "./pages/Onboarding";
-
 import ProtectedRoute from "./routes/ProtectedRoute";
 import RoleProtectedRoute from "./routes/RoleProtectedRoute";
 import RoleRedirect from "./routes/RoleRedirect";
 
-import SkeletonCard from "./components/ui/SkeletonCard";
-
-// Only admins need this page and its chart library
+// Each page loads on first visit, so students never download agent or admin screens
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const History = lazy(() => import("./pages/History"));
+const SubmitWaste = lazy(() => import("./pages/SubmitWaste"));
+const Rewards = lazy(() => import("./pages/Rewards"));
+const Leaderboard = lazy(() => import("./pages/Leaderboard"));
+const AdminPanel = lazy(() => import("./pages/AdminPanel"));
+const Schedule = lazy(() => import("./pages/Schedule"));
+const Profile = lazy(() => import("./pages/Profile"));
+const RewardHistory = lazy(() => import("./pages/RewardHistory"));
+const Tips = lazy(() => import("./pages/Tips"));
+const Auth = lazy(() => import("./pages/Auth"));
+const Settings = lazy(() => import("./pages/Settings"));
+const AgentDashboard = lazy(() => import("./pages/AgentDashboard"));
+const AdminPickups = lazy(() => import("./pages/AdminPickups"));
+const AgentHistory = lazy(() => import("./pages/AgentHistory"));
+const AgentEarnings = lazy(() => import("./pages/AgentEarnings"));
+const Notifications = lazy(() => import("./pages/Notifications"));
+const Onboarding = lazy(() => import("./pages/Onboarding"));
 const AdminOverview = lazy(() => import("./pages/AdminOverview"));
 
 // V1 served pages at the root (/dashboard), so send old links to /app/*.
@@ -40,14 +37,16 @@ function LegacyRedirect() {
 
 function App() {
   return (
+    // Layout has its own boundary; this one covers sign-in and onboarding
+    <Suspense fallback={null}>
     <Routes>
-      {/* 🌐 LANDING */}
+      {/* LANDING */}
       <Route path="/" element={<Landing />} />
 
-      {/* 🔐 AUTH */}
+      {/* AUTH */}
       <Route path="/auth" element={<Auth />} />
 
-      {/* 🔐 ONBOARDING */}
+      {/* ONBOARDING */}
       <Route
         path="/onboarding"
         element={
@@ -57,7 +56,7 @@ function App() {
         }
       />
 
-      {/* 🔒 APP */}
+      {/* APP */}
       <Route
         path="/app"
         element={
@@ -66,11 +65,10 @@ function App() {
           </ProtectedRoute>
         }
       >
-        {/* 🔁 ROLE ENTRY */}
+        {/* ROLE ENTRY */}
         <Route index element={<RoleRedirect />} />
 
-
-        {/* 👤 USER */}
+        {/* USER */}
         <Route path="dashboard" element={<Dashboard />} />
         <Route path="submit" element={<SubmitWaste />} />
         <Route path="rewards" element={<Rewards />} />
@@ -83,7 +81,7 @@ function App() {
         <Route path="tips" element={<Tips />} />
         <Route path="notifications" element={<Notifications />} />
 
-        {/* 🚚 AGENT */}
+        {/* AGENT */}
         <Route
           path="agent"
           element={
@@ -109,7 +107,7 @@ function App() {
           }
         />
 
-        {/* 🧠 ADMIN */}
+        {/* ADMIN */}
         <Route
           path="admin"
           element={
@@ -122,9 +120,7 @@ function App() {
           path="admin/overview"
           element={
             <RoleProtectedRoute allowedRole="admin">
-              <Suspense fallback={<SkeletonCard />}>
-                <AdminOverview />
-              </Suspense>
+              <AdminOverview />
             </RoleProtectedRoute>
           }
         />
@@ -142,6 +138,7 @@ function App() {
 
       <Route path="*" element={<LegacyRedirect />} />
     </Routes>
+    </Suspense>
   );
 }
 

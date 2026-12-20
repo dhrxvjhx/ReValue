@@ -1,7 +1,6 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
-import { MotionConfig } from "framer-motion";
 
 import "./config/theme";
 import App from "./App";
@@ -13,9 +12,7 @@ import { Toaster } from "react-hot-toast";
 ReactDOM.createRoot(document.getElementById("root")).render(
   <BrowserRouter>
     <AuthProvider>
-      <MotionConfig reducedMotion="user">
-        <App />
-      </MotionConfig>
+      <App />
       <Toaster
         position="top-center"
         toastOptions={{

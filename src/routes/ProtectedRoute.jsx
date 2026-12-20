@@ -5,7 +5,7 @@ const ProtectedRoute = ({ children }) => {
     const { currentUser, loading } = useAuth();
     const location = useLocation();
 
-    if (loading) return <div className="p-6 text-on-surface-variant">Loading...</div>;
+    if (loading) return <p role="status" className="p-6 text-on-surface-variant">Loading…</p>;
 
     if (!currentUser) {
         return <Navigate to="/auth" state={{ from: location }} replace />;
