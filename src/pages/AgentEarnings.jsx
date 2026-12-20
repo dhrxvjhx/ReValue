@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Banknote, Package, Sparkles, TrendingUp } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import {
     collection,
@@ -7,11 +8,22 @@ import {
     onSnapshot
 } from "firebase/firestore";
 import { db } from "../firebase/firebase";
+import Card from "../components/ui/Card";
+import EmptyState from "../components/ui/EmptyState";
+import Hero from "../components/ui/Hero";
+import ListRow from "../components/ui/ListRow";
+import PageHeader from "../components/ui/PageHeader";
+import Section from "../components/ui/Section";
+import SkeletonCard from "../components/ui/SkeletonCard";
+import Stat from "../components/ui/Stat";
+import { formatDate, pickupMaterials } from "../config/format";
 import { RUPEES_PER_POINT, sumPoints, pointsByWeek } from "../config/points";
+
+const rupees = (points) => `₹${(points * RUPEES_PER_POINT).toFixed(2)}`;
 
 function AgentEarnings() {
     const { currentUser } = useAuth();
-    const [completed, setCompleted] = useState([]);
+    const [pickups, setPickups] = useState(null);
 
     useEffect(() => {
         if (!currentUser) return;
@@ -27,125 +39,87 @@ function AgentEarnings() {
                 id: doc.id,
                 ...doc.data()
             }));
-            setCompleted(data);
+            setPickups(data);
         });
 
         return () => unsubscribe();
     }, [currentUser]);
 
+    const completed = [...(pickups || [])].sort(
+        (a, b) => (b.completedAt?.seconds || 0) - (a.completedAt?.seconds || 0)
+    );
     const totalPoints = sumPoints(completed);
     const totalPickups = completed.length;
     const avgPoints = totalPickups ? Math.round(totalPoints / totalPickups) : 0;
-    const totalEarnings = totalPoints * RUPEES_PER_POINT;
 
     const weeklyData = pointsByWeek(completed);
     const maxPoints = Math.max(...weeklyData.map((w) => w.points), 1);
 
     return (
-        <div className="space-y-6">
+        <div className="space-y-8">
+            <PageHeader title="Earnings" />
 
-            <h2 className="text-2xl font-bold">💰 Earnings</h2>
+            <Hero icon={Banknote}>
+                <p className="font-medium">Total earnings</p>
+                <p className="mt-1 font-headline text-5xl font-extrabold tabular-nums">{rupees(totalPoints)}</p>
+                <p className="mt-4 text-sm">₹{RUPEES_PER_POINT.toFixed(2)} for every point you verify</p>
+            </Hero>
 
-            {/* 🔥 HERO CARD */}
-            <div className="bg-gradient-to-r from-primary/20 to-green-500/10 border border-primary/20 p-6 rounded-2xl">
-
-                <p className="text-sm text-gray-400">Total Earnings</p>
-
-                <p className="text-3xl font-bold text-primary mt-2">
-                    ₹ {totalEarnings.toFixed(2)}
-                </p>
-
-                <p className="text-xs text-gray-500 mt-1">
-                    Based on {totalPoints} points earned
-                </p>
-
+            <div className="grid grid-cols-3 gap-3">
+                <Stat icon={Package} label="Pickups" value={totalPickups} />
+                <Stat icon={Sparkles} label="Points" value={totalPoints} />
+                <Stat icon={TrendingUp} label="Average" value={avgPoints} />
             </div>
 
-            {/* 🔥 STATS */}
-            <div className="grid grid-cols-3 gap-4">
+            {!pickups ? (
+                <SkeletonCard />
+            ) : completed.length === 0 ? (
+                <EmptyState
+                    icon={Banknote}
+                    title="No earnings yet"
+                    subtitle="Complete a pickup and what you earned shows up here."
+                />
+            ) : (
+                <>
+                    <Section title="Points per week">
+                        <Card>
+                            <ul className="flex items-end justify-around gap-2 h-48">
+                                {weeklyData.map(({ start, points }) => (
+                                    <li key={start.getTime()} className="flex flex-1 flex-col items-center justify-end gap-2 h-full">
+                                        <span className="text-sm font-semibold tabular-nums">{points}</span>
+                                        <span
+                                            aria-hidden="true"
+                                            className="w-8 rounded-t bg-secondary"
+                                            style={{ height: `${(points / maxPoints) * 70}%`, minHeight: 4 }}
+                                        />
+                                        <span className="text-xs text-on-surface-variant">
+                                            <span className="sr-only">points in the week of </span>
+                                            {start.toLocaleDateString([], { day: "numeric", month: "short" })}
+                                        </span>
+                                    </li>
+                                ))}
+                            </ul>
+                        </Card>
+                    </Section>
 
-                <div className="bg-white/5 p-4 rounded-2xl border border-white/10">
-                    <p className="text-xs text-gray-400">📦 Pickups</p>
-                    <p className="text-xl font-bold mt-1">{totalPickups}</p>
-                </div>
-
-                <div className="bg-white/5 p-4 rounded-2xl border border-white/10">
-                    <p className="text-xs text-gray-400">⭐ Points</p>
-                    <p className="text-xl font-bold text-primary mt-1">
-                        {totalPoints}
-                    </p>
-                </div>
-
-                <div className="bg-white/5 p-4 rounded-2xl border border-white/10">
-                    <p className="text-xs text-gray-400">⚡ Avg</p>
-                    <p className="text-xl font-bold mt-1">{avgPoints}</p>
-                </div>
-
-            </div>
-
-            {/* 🔥 WEEKLY CHART */}
-            <div className="bg-[#111827] p-5 rounded-2xl border border-white/10">
-
-                <p className="text-sm text-gray-400 mb-4">Weekly Performance</p>
-
-                {weeklyData.length === 0 ? (
-                    <p className="text-gray-500 text-sm">No data yet</p>
-                ) : (
-                    <div className="flex items-end justify-around h-[150px]">
-
-                        {weeklyData.map(({ start, points }) => (
-                            <div key={start.getTime()} className="flex flex-col items-center gap-2">
-
-                                <div
-                                    className="w-8 bg-primary rounded-lg transition-all duration-300"
-                                    style={{
-                                        height: `${Math.max((points / maxPoints) * 120, 12)}px`
-                                    }}
-                                />
-
-                                <span className="text-xs text-gray-400">
-                                    {start.toLocaleDateString([], { day: "numeric", month: "short" })}
-                                </span>
-
-                            </div>
-                        ))}
-
-                    </div>
-                )}
-
-            </div>
-
-            {/* 🔥 RECENT EARNINGS */}
-            <div className="space-y-3">
-
-                {completed.length === 0 ? (
-                    <p className="text-gray-400">No earnings yet</p>
-                ) : (
-                    completed.map(p => (
-                        <div
-                            key={p.id}
-                            className="bg-[#111827] border border-white/10 p-4 rounded-xl flex justify-between items-center"
-                        >
-                            <div>
-                                <p className="text-sm text-gray-400">
-                                    {p.scheduledDate || "No date"}
-                                    {p.timeSlot ? ` | ${p.timeSlot}` : ""}
-                                </p>
-
-                                <p className="text-primary font-semibold">
-                                    +{p.pointsEarned || 0} pts
-                                </p>
-                            </div>
-
-                            <p className="text-green-400 font-bold text-lg">
-                                ₹ {((p.pointsEarned || 0) * RUPEES_PER_POINT).toFixed(2)}
-                            </p>
-                        </div>
-                    ))
-                )}
-
-            </div>
-
+                    <Section title="Per pickup">
+                        <ul className="space-y-3">
+                            {completed.map(p => (
+                                <ListRow
+                                    key={p.id}
+                                    icon={Banknote}
+                                    title={pickupMaterials(p)}
+                                    meta={[formatDate(p.completedAt), `${p.pointsEarned || 0} points`].filter(Boolean).join(", ")}
+                                >
+                                    <span className="font-headline text-lg font-bold text-secondary tabular-nums">
+                                        {rupees(p.pointsEarned || 0)}
+                                    </span>
+                                </ListRow>
+                            ))}
+                        </ul>
+                    </Section>
+                </>
+            )}
         </div>
     );
 }
