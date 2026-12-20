@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
+import Button from "./ui/Button";
 
 function PWAInstall() {
     const [deferredPrompt, setDeferredPrompt] = useState(null);
@@ -9,9 +10,7 @@ function PWAInstall() {
             e.preventDefault();
             setDeferredPrompt(e);
 
-            toast("Install ReValue for better experience 📱", {
-                icon: "🚀",
-            });
+            toast("Install ReValue for better experience");
         };
 
         window.addEventListener("beforeinstallprompt", handler);
@@ -31,14 +30,9 @@ function PWAInstall() {
     if (!deferredPrompt) return null;
 
     return (
-        <div className="fixed bottom-20 left-1/2 -translate-x-1/2 bg-[#111827] px-4 py-2 rounded-xl flex gap-3 items-center shadow-lg">
-            <span className="text-sm">Install App</span>
-            <button
-                onClick={handleInstall}
-                className="bg-primary text-black px-3 py-1 rounded-lg text-sm"
-            >
-                Install
-            </button>
+        <div className="fixed z-50 bottom-28 md:bottom-6 left-1/2 -translate-x-1/2 flex gap-4 items-center whitespace-nowrap pl-6 pr-2 py-2 rounded-full bg-surface-container-lowest/80 backdrop-blur-md shadow-ambient">
+            <span className="text-sm font-medium">Install App</span>
+            <Button onClick={handleInstall}>Install</Button>
         </div>
     );
 }

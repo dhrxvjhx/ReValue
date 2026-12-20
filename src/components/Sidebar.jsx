@@ -1,53 +1,39 @@
-import { NavLink } from "react-router-dom"
-import {
-    LayoutDashboard,
-    Upload,
-    Gift,
-    Trophy,
-    Shield,
-} from "lucide-react"
+import { NavLink } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
+import { NAV_ITEMS } from "../config/navigation";
 
 function Sidebar() {
-    const linkStyle = ({ isActive }) =>
-        `flex items-center gap-3 px-4 py-3 rounded-xl transition ${isActive
-            ? "bg-primary text-white shadow-md"
-            : "text-gray-600 hover:bg-gray-100"
-        }`
+    const { userData } = useAuth();
+    const items = NAV_ITEMS[userData?.role?.toLowerCase()?.trim()];
+
+    if (!items) return null;
 
     return (
-        <div className="w-72 bg-white p-8 shadow-sm border-r">
-            <h1 className="text-3xl font-bold text-primary mb-12">
-                ReValue 🌱
-            </h1>
+        <aside className="hidden md:block w-60 shrink-0 sticky top-0 h-[100dvh] px-4 py-6 bg-surface-container-low">
+            <p className="px-4 mb-8 font-headline text-2xl font-extrabold tracking-tight text-primary">
+                ReValue
+            </p>
 
-            <nav className="flex flex-col gap-4">
-                <NavLink to="/" className={linkStyle}>
-                    <LayoutDashboard size={20} />
-                    Dashboard
-                </NavLink>
-
-                <NavLink to="/submit" className={linkStyle}>
-                    <Upload size={20} />
-                    Submit Waste
-                </NavLink>
-
-                <NavLink to="/rewards" className={linkStyle}>
-                    <Gift size={20} />
-                    Rewards
-                </NavLink>
-
-                <NavLink to="/leaderboard" className={linkStyle}>
-                    <Trophy size={20} />
-                    Leaderboard
-                </NavLink>
-
-                <NavLink to="/admin" className={linkStyle}>
-                    <Shield size={20} />
-                    Admin
-                </NavLink>
+            <nav aria-label="Main" className="flex flex-col gap-2">
+                {items.map(({ to, icon: Icon, label }) => (
+                    <NavLink
+                        key={to}
+                        to={to}
+                        end
+                        className={({ isActive }) =>
+                            `flex items-center gap-3 min-h-12 px-4 rounded-full text-sm font-semibold transition-colors ${isActive
+                                ? "bg-secondary-container text-on-secondary-container"
+                                : "text-on-surface-variant hover:bg-surface-container-high"
+                            }`
+                        }
+                    >
+                        <Icon size={20} aria-hidden="true" />
+                        {label}
+                    </NavLink>
+                ))}
             </nav>
-        </div>
-    )
+        </aside>
+    );
 }
 
-export default Sidebar
+export default Sidebar;
