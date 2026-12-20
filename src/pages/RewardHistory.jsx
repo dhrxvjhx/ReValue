@@ -1,15 +1,18 @@
-import { motion } from "framer-motion";
-import { ArrowLeft } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { Gift } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { subscribeToRewards } from "../firebase/rewardService";
+import Button from "../components/ui/Button";
+import EmptyState from "../components/ui/EmptyState";
+import ListRow from "../components/ui/ListRow";
+import PageHeader from "../components/ui/PageHeader";
+import SkeletonCard from "../components/ui/SkeletonCard";
+import { formatDate, plain } from "../config/format";
 
 function RewardHistory() {
-    const navigate = useNavigate();
     const { currentUser } = useAuth();
 
-    const [history, setHistory] = useState([]);
+    const [history, setHistory] = useState(null);
 
     useEffect(() => {
         if (!currentUser) return;
@@ -23,39 +26,36 @@ function RewardHistory() {
     }, [currentUser]);
 
     return (
-        <div className="space-y-6">
+        <div className="space-y-8">
+            <PageHeader
+                title="Redeemed rewards"
+                action={<Button to="/app/rewards" variant="secondary" className="shrink-0">All rewards</Button>}
+            />
 
-            <div className="flex items-center gap-3">
-                <ArrowLeft
-                    className="cursor-pointer text-gray-400"
-                    onClick={() => navigate(-1)}
+            {!history ? (
+                <SkeletonCard />
+            ) : history.length === 0 ? (
+                <EmptyState
+                    icon={Gift}
+                    title="No rewards redeemed yet"
+                    subtitle="Rewards you redeem with RePoints are listed here."
                 />
-                <h2 className="text-xl font-semibold">
-                    Redemption History
-                </h2>
-            </div>
-
-            {history.length === 0 ? (
-                <p className="text-gray-400 text-sm">
-                    No rewards redeemed yet.
-                </p>
             ) : (
-                history.map(item => (
-                    <motion.div
-                        key={item.id}
-                        initial={{ opacity: 0, y: 10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        className="bg-[#111827] border border-white/10 p-4 rounded-xl flex justify-between items-center"
-                    >
-                        <div>
-                            <p className="font-medium">{item.name}</p>
-                        </div>
-
-                        <span className="text-primary font-semibold">
-                            -{item.cost} pts
-                        </span>
-                    </motion.div>
-                ))
+                <ul className="space-y-3">
+                    {[...history]
+                        .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0))
+                        .map(item => (
+                            <ListRow
+                                key={item.id}
+                                icon={Gift}
+                                title={plain(item.name)}
+                                meta={formatDate(item.createdAt)}
+                            >
+                                <span className="font-headline font-bold tabular-nums">−{item.cost}</span>
+                                <span className="block text-xs text-on-surface-variant">RePoints</span>
+                            </ListRow>
+                        ))}
+                </ul>
             )}
         </div>
     );
