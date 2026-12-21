@@ -19,6 +19,8 @@ Book a recycling pickup on campus. Turn every kilogram into rewards.
 
 <!-- On github.com: edit this file and drag revalue-launch-web-music.mp4 onto this line to embed the video player. -->
 
+https://github.com/user-attachments/assets/08fdc3b6-8cae-4a45-98e2-9abc54391e0b
+
 ▶️ [Watch the launch video on YouTube](https://youtu.be/fAMK-AXu2qc)
 
 ## What it does
