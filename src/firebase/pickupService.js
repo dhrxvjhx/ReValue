@@ -90,7 +90,9 @@ export const assignAgentToPickup = async (pickupId, agentId, adminId = null) => 
 /* COMPLETE PICKUP: closes the pickup and awards the points together, or does neither */
 export const completePickup = async (pickup, weights, proofFile, agentId) => {
     const proofImageUrl = proofFile ? await uploadImage(proofFile) : null;
-    const pointsEarned = calculatePoints(weights);
+    // Numbers, so firestore.rules can check the points against the weights
+    const actualWeights = weights.map((w) => ({ ...w, actual: Number(w.actual) }));
+    const pointsEarned = calculatePoints(actualWeights);
     const pickupRef = doc(db, "pickups", pickup.id);
 
     await runTransaction(db, async (tx) => {
@@ -102,7 +104,7 @@ export const completePickup = async (pickup, weights, proofFile, agentId) => {
             status: "completed",
             completedAt: serverTimestamp(),
             completedBy: agentId,
-            actualWeights: weights,
+            actualWeights,
             proofImageUrl,
             pointsEarned,
         });

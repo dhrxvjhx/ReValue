@@ -11,6 +11,18 @@ service cloud.firestore {
     function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
     function gained(field) { return request.resource.data[field] - resource.data.get(field, 0); }
 
+    // Weight i in kg: a positive number, or 0 past the end of the list
+    function kg(ws, i) { return ws.size() > i ? ws[i].actual : 0; }
+    function validKg(ws, i) { return ws.size() <= i || (ws[i].actual is number && ws[i].actual > 0); }
+
+    // Same as calculatePoints in src/config/points.js: 10 points per kg, at most one entry per material
+    function pointsFor(ws) {
+      return ws is list && ws.size() > 0 && ws.size() <= 4
+        && validKg(ws, 0) && validKg(ws, 1) && validKg(ws, 2) && validKg(ws, 3)
+        ? math.round((kg(ws, 0) + kg(ws, 1) + kg(ws, 2) + kg(ws, 3)) * 10)
+        : -1;
+    }
+
     match /users/{uid} {
       allow read: if signedIn() && (request.auth.uid == uid || hasRole('admin'));
 
@@ -116,7 +128,7 @@ service cloud.firestore {
           && resource.data.assignedAgentId == request.auth.uid
           && resource.data.status == 'assigned'
           && request.resource.data.status == 'completed'
-          && request.resource.data.pointsEarned >= 0
+          && request.resource.data.pointsEarned == pointsFor(request.resource.data.actualWeights)
           && changed().hasOnly(['status', 'completedAt', 'completedBy', 'actualWeights',
             'proofImageUrl', 'pointsEarned'])
           && getAfter(userPath(resource.data.userId)).data.lastPickupId == id;
