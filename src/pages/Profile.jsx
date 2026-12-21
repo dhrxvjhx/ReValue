@@ -21,7 +21,7 @@ const ROLE_LABEL = { agent: "Pickup agent", admin: "Admin" };
 function Profile() {
     const { currentUser, userData, logout } = useAuth();
     const [pickups, setPickups] = useState([]);
-    const [counts, setCounts] = useState({ total: 0, completed: 0 });
+    const [counts, setCounts] = useState(null);
     const [showBadges, setShowBadges] = useState(false);
 
     const role = userData?.role || "user";
@@ -30,7 +30,10 @@ function Profile() {
         if (!currentUser) return;
 
         if (role === "admin") {
-            getPickupCounts().then(setCounts).catch(console.error);
+            getPickupCounts().then(setCounts).catch((error) => {
+                console.error(error);
+                toast.error("Could not load the pickup counts");
+            });
             return;
         }
 
@@ -94,9 +97,9 @@ function Profile() {
             { icon: Banknote, label: "Earned", value: `₹${(sumPoints(pickups) * RUPEES_PER_POINT).toFixed(2)}` },
         ],
         admin: [
-            { icon: Recycle, label: "Total", value: counts.total },
-            { icon: CircleCheck, label: "Completed", value: counts.completed },
-            { icon: Clock, label: "Open", value: counts.total - counts.completed },
+            { icon: Recycle, label: "Total", value: counts?.total ?? "–" },
+            { icon: CircleCheck, label: "Completed", value: counts?.completed ?? "–" },
+            { icon: Clock, label: "Open", value: counts ? counts.total - counts.completed : "–" },
         ],
     }[role];
 

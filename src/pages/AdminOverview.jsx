@@ -47,18 +47,28 @@ function AdminOverview() {
     const [failed, setFailed] = useState(false);
     const [stats, setStats] = useState(null);
 
-    // Every change to a recent pickup also refreshes the totals
-    useEffect(
-        () =>
-            subscribeToRecentPickups(RECENT, (data) => {
-                setPickups(data);
-                loadStats().then(setStats).catch((error) => {
+    // Every change to a recent pickup also refreshes the totals; only the latest load may show
+    useEffect(() => {
+        let latest = 0;
+
+        const unsubscribe = subscribeToRecentPickups(RECENT, (data) => {
+            setPickups(data);
+            const request = ++latest;
+
+            loadStats()
+                .then((next) => request === latest && setStats(next))
+                .catch((error) => {
+                    if (request !== latest) return;
                     console.error(error);
                     toast.error("Failed to load totals");
                 });
-            }, () => setFailed(true)),
-        []
-    );
+        }, () => setFailed(true));
+
+        return () => {
+            latest++;
+            unsubscribe();
+        };
+    }, []);
 
     const weightByType = {};
 

@@ -112,6 +112,9 @@ function PickupCard({ pickup, onComplete, loading }) {
     const [imagePreview, setImagePreview] = useState(null);
     const [confirming, setConfirming] = useState(false);
 
+    // Free the previous preview when the photo changes or the card goes away
+    useEffect(() => () => imagePreview && URL.revokeObjectURL(imagePreview), [imagePreview]);
+
     const points = calculatePoints(weights);
     const kg = Math.round(weights.reduce((sum, w) => sum + Number(w.actual || 0), 0) * 10) / 10;
     const farOff = weights.filter((w) => isFarOff(w.estimated, w.actual));

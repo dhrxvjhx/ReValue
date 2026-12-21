@@ -10,6 +10,8 @@ export const AuthProvider = ({ children }) => {
     const [currentUser, setCurrentUser] = useState(null);
     const [userData, setUserData] = useState(null);
     const [loading, setLoading] = useState(true);
+    // The account document could not be read, so the role is unknown
+    const [failed, setFailed] = useState(false);
 
     const logout = async () => {
         await signOut(auth);
@@ -37,8 +39,16 @@ export const AuthProvider = ({ children }) => {
             unsubscribeUserDoc = onSnapshot(
                 doc(db, "users", user.uid),
                 (docSnap) => {
+                    // Offline with nothing cached is not "no document yet"
+                    if (!docSnap.exists() && docSnap.metadata.fromCache) {
+                        setFailed(true);
+                        setLoading(false);
+                        return;
+                    }
+
                     const data = docSnap.exists() ? docSnap.data() : null;
 
+                    setFailed(false);
                     setUserData(data);
                     setLoading(false);
 
@@ -46,14 +56,16 @@ export const AuthProvider = ({ children }) => {
 
                     if (data?.role === "user" && entry !== synced) {
                         synced = entry;
-                        syncLeaderboardEntry(user.uid, data).catch((error) =>
-                            console.error("Leaderboard sync error:", error)
-                        );
+                        syncLeaderboardEntry(user.uid, data).catch((error) => {
+                            console.error("Leaderboard sync error:", error);
+                            synced = null; // retry on the next snapshot
+                        });
                     }
                 },
                 (error) => {
                     console.error("Auth error:", error);
                     setUserData(null);
+                    setFailed(true);
                     setLoading(false);
                 }
             );
@@ -71,6 +83,7 @@ export const AuthProvider = ({ children }) => {
                 currentUser,
                 userData,
                 loading,
+                failed,
                 logout,
             }}
         >

@@ -15,6 +15,8 @@ import Input from "../components/ui/Input";
 import Logo from "../components/Logo";
 import { useTitle } from "../config/useTitle";
 
+const RESET_SENT = "If an account uses this email, we sent it a reset link. Check your inbox.";
+
 function Auth() {
     const [isLogin, setIsLogin] = useState(true);
     const [email, setEmail] = useState("");
@@ -53,14 +55,15 @@ function Auth() {
 
         try {
             await sendPasswordResetEmail(auth, email);
-            toast.success("Reset email sent. Check your inbox.");
+            toast.success(RESET_SENT);
         } catch (error) {
             let message = "Something went wrong. Check your connection and try again.";
 
             switch (error.code) {
+                // Same answer as success, so the form never reveals which emails have accounts
                 case "auth/user-not-found":
-                    message = "No account found with this email";
-                    break;
+                    toast.success(RESET_SENT);
+                    return;
                 case "auth/invalid-email":
                     message = "Invalid email format";
                     break;
@@ -143,8 +146,6 @@ function Auth() {
                     message = "Password must be at least 6 characters";
                     break;
                 case "auth/user-not-found":
-                    message = "No account found";
-                    break;
                 case "auth/wrong-password":
                 case "auth/invalid-credential":
                     message = "Wrong email or password";
