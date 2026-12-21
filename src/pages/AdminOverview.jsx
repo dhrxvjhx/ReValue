@@ -13,6 +13,7 @@ import Hero from "../components/ui/Hero";
 import PageHeader from "../components/ui/PageHeader";
 import SkeletonCard from "../components/ui/SkeletonCard";
 import Stat from "../components/ui/Stat";
+import { newestOnly } from "../config/newest";
 
 const RECENT = 200;
 
@@ -47,27 +48,18 @@ function AdminOverview() {
     const [failed, setFailed] = useState(false);
     const [stats, setStats] = useState(null);
 
-    // Every change to a recent pickup also refreshes the totals; only the latest load may show
+    // Every change to a recent pickup also refreshes the totals.
+    // shortcut: changes to pickups older than the newest RECENT do not trigger a refresh, reload the page for those
     useEffect(() => {
-        let latest = 0;
+        const load = newestOnly();
 
-        const unsubscribe = subscribeToRecentPickups(RECENT, (data) => {
+        return subscribeToRecentPickups(RECENT, (data) => {
             setPickups(data);
-            const request = ++latest;
-
-            loadStats()
-                .then((next) => request === latest && setStats(next))
-                .catch((error) => {
-                    if (request !== latest) return;
-                    console.error(error);
-                    toast.error("Failed to load totals");
-                });
+            load(loadStats(), setStats, (error) => {
+                console.error(error);
+                toast.error("Failed to load totals");
+            });
         }, () => setFailed(true));
-
-        return () => {
-            latest++;
-            unsubscribe();
-        };
     }, []);
 
     const weightByType = {};
