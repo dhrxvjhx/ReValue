@@ -13,6 +13,17 @@ test("newestOnly passes a failure on, unless a newer result is already shown", a
     await assert.rejects(run(oops(1), () => {})); // no fail handler: the error is not swallowed
 });
 
+test("newestOnly drops older results and errors once a newer load has failed", async () => {
+    const run = newestOnly(), seen = [];
+    const oops = (ms) => later(null, ms).then(() => { throw new Error("x"); });
+    await Promise.all([
+        run(later("old", 30), (v) => seen.push(v), () => seen.push("old error")),
+        run(oops(40), () => {}, () => seen.push("older error")),
+        run(oops(5), () => {}, () => seen.push("new error")),
+    ]);
+    assert.deepEqual(seen, ["new error"]);
+});
+
 test("newestOnly drops a late older result", async () => {
     const run = newestOnly(), shown = [];
     await Promise.all([run(later("old", 30), (v) => shown.push(v)), run(later("new", 5), (v) => shown.push(v))]);
