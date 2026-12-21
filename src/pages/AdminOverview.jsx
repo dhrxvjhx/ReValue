@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { CircleCheck, Clock, Recycle, Truck, UserCog, Users } from "lucide-react";
 import toast from "react-hot-toast";
 import {
+    subscribeToOpenPickups,
     subscribeToRecentPickups,
     getPickupCounts,
     countCompletedByAgent
@@ -48,18 +49,27 @@ function AdminOverview() {
     const [failed, setFailed] = useState(false);
     const [stats, setStats] = useState(null);
 
-    // Every change to a recent pickup also refreshes the totals.
-    // shortcut: changes to pickups older than the newest RECENT do not trigger a refresh, reload the page for those
     useEffect(() => {
+        let active = true;
         const load = newestOnly();
+        const fail = () => setFailed(true);
 
-        return subscribeToRecentPickups(RECENT, (data) => {
-            setPickups(data);
-            load(loadStats(), setStats, (error) => {
+        const refresh = () =>
+            load(loadStats(), (next) => active && setStats(next), (error) => {
+                if (!active) return;
                 console.error(error);
                 toast.error("Failed to load totals");
             });
-        }, () => setFailed(true));
+
+        // Every status change adds, moves or removes a pickup in the open set, however old the pickup is
+        const stopOpen = subscribeToOpenPickups(refresh, fail);
+        const stopRecent = subscribeToRecentPickups(RECENT, setPickups, fail);
+
+        return () => {
+            active = false;
+            stopOpen();
+            stopRecent();
+        };
     }, []);
 
     const weightByType = {};

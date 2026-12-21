@@ -1,4 +1,4 @@
-/* Wraps overlapping loads: a result is shown unless a later-started load has already shown one.
+/* Wraps overlapping loads (show and fail are both required): a result is shown unless a later-started load has already shown one.
    Older results arriving late are dropped, and a busy stream never blocks every result. */
 export const newestOnly = () => {
     let started = 0;
@@ -14,7 +14,7 @@ export const newestOnly = () => {
                     show(value);
                 }
             },
-            (error) => id > shown && fail?.(error)
+            (error) => id > shown && fail(error)
         );
     };
 };
