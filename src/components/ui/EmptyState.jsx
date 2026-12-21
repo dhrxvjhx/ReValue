@@ -1,20 +1,13 @@
 import { Inbox } from "lucide-react";
+import IconTile from "./IconTile";
 
-function EmptyState({ title = "Nothing here yet", subtitle = "Try again later" }) {
+export default function EmptyState({ icon = Inbox, title, subtitle, children }) {
     return (
-        <div className="flex flex-col items-center justify-center py-10 text-center">
-
-            <Inbox className="text-gray-500 mb-3" size={28} />
-
-            <p className="text-sm font-medium text-gray-300">
-                {title}
-            </p>
-
-            <p className="text-xs text-gray-500 mt-1">
-                {subtitle}
-            </p>
+        <div className="flex flex-col items-center px-6 py-10 rounded-xl bg-surface-container-low text-center">
+            <IconTile icon={icon} tone="muted" />
+            <p className="mt-4 font-semibold">{title}</p>
+            <p className="mt-1 max-w-xs text-sm text-on-surface-variant">{subtitle}</p>
+            {children && <div className="mt-5">{children}</div>}
         </div>
     );
 }
-
-export default EmptyState;

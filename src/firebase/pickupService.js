@@ -2,20 +2,27 @@ import {
     collection,
     addDoc,
     serverTimestamp,
-    getDocs,
     query,
     where,
+    orderBy,
+    limit,
     updateDoc,
     doc,
-    getDoc,
-    onSnapshot
+    increment,
+    runTransaction,
+    getCountFromServer
 } from "firebase/firestore";
+import { calculatePoints } from "../config/points";
 import { createNotification } from "./notificationService";
+import { uploadImage } from "./imageService";
+import { subscribe } from "./subscribe";
 import { db } from "./firebase";
 
-/* 🔹 CREATE PICKUP */
+const pickupsRef = collection(db, "pickups");
+
+/* CREATE PICKUP */
 export const createPickup = async (pickupData) => {
-    const pickupRef = await addDoc(collection(db, "pickups"), {
+    const pickupRef = await addDoc(pickupsRef, {
         ...pickupData,
         status: "pending",
         assignedAgentId: null,
@@ -30,58 +37,43 @@ export const createPickup = async (pickupData) => {
     return pickupRef.id;
 };
 
-/* 🔹 GET PICKUPS */
-export const getPickups = async (uid, role) => {
-    const pickupsRef = collection(db, "pickups");
-
-    let q;
-
-    if (role === "admin") {
-        q = query(pickupsRef);
-    } else if (role === "agent") {
-        q = query(pickupsRef, where("assignedAgentId", "==", uid));
-    } else {
-        q = query(pickupsRef, where("userId", "==", uid));
-    }
-
-    const snapshot = await getDocs(q);
-
-    return snapshot.docs.map((doc) => ({
-        id: doc.id,
-        ...doc.data(),
-    }));
-};
-
-/* 🔴 REAL-TIME SUBSCRIBE */
-export const subscribeToPickups = (uid, role, callback) => {
-    const pickupsRef = collection(db, "pickups");
-
-    let q;
-
-    if (role === "admin") {
-        q = query(pickupsRef);
-    } else if (role === "agent") {
-        q = query(pickupsRef, where("assignedAgentId", "==", uid));
-    } else {
-        q = query(pickupsRef, where("userId", "==", uid));
-    }
-
-    return onSnapshot(
-        q,
-        (snapshot) => {
-            const data = snapshot.docs.map(doc => ({
-                id: doc.id,
-                ...doc.data(),
-            }));
-            callback(data);
-        },
-        (error) => {
-            console.error("Realtime error:", error);
-        }
+/* ADMIN: pickups still waiting for an agent or a collection */
+export const subscribeToOpenPickups = (callback, onError) =>
+    subscribe(
+        query(pickupsRef, where("status", "in", ["pending", "assigned"])),
+        callback,
+        onError
     );
+
+/* ADMIN: newest pickups of any status */
+export const subscribeToRecentPickups = (max, callback, onError) =>
+    subscribe(query(pickupsRef, orderBy("createdAt", "desc"), limit(max)), callback, onError);
+
+const count = async (...filters) =>
+    (await getCountFromServer(query(pickupsRef, ...filters))).data().count;
+
+/* ADMIN: totals, counted on the server instead of downloading every pickup */
+export const getPickupCounts = async () => {
+    const [total, pending, assigned, completed] = await Promise.all([
+        count(),
+        count(where("status", "==", "pending")),
+        count(where("status", "==", "assigned")),
+        count(where("status", "==", "completed")),
+    ]);
+
+    return { total, pending, assigned, completed };
 };
 
-/* 🔹 ASSIGN AGENT */
+export const countCompletedByAgent = (agentId) =>
+    count(where("assignedAgentId", "==", agentId), where("status", "==", "completed"));
+
+// The pickup is already saved, so a failed notification must not look like a failed action.
+const notify = (...args) =>
+    createNotification(...args).catch((error) =>
+        console.error("Notification error:", error)
+    );
+
+/* ASSIGN AGENT */
 export const assignAgentToPickup = async (pickupId, agentId, adminId = null) => {
     const pickupRef = doc(db, "pickups", pickupId);
 
@@ -92,70 +84,39 @@ export const assignAgentToPickup = async (pickupId, agentId, adminId = null) => 
         assignedBy: adminId || null,
     });
 
-    await createNotification(
-        agentId,
-        "🚚 New pickup assigned to you",
-        "assigned"
-    );
+    await notify(agentId, "🚚 New pickup assigned to you", "assigned");
 };
 
-/* 🔥 COMPLETE FLOW */
-const POINTS_RATE = {
-    plastic: 2,
-    paper: 1,
-    glass: 3,
-    metal: 4,
-};
-
-export const completePickupFlow = async (
-    pickup,
-    weights,
-    imageUrl,
-    agentId
-) => {
+/* COMPLETE PICKUP: closes the pickup and awards the points together, or does neither */
+export const completePickup = async (pickup, weights, proofFile, agentId) => {
+    const proofImageUrl = proofFile ? await uploadImage(proofFile) : null;
+    // Numbers, so firestore.rules can check the points against the weights
+    const actualWeights = weights.map((w) => ({ ...w, actual: Number(w.actual) }));
+    const pointsEarned = calculatePoints(actualWeights);
     const pickupRef = doc(db, "pickups", pickup.id);
-    const userRef = doc(db, "users", pickup.userId);
 
-    let totalPoints = 0;
+    await runTransaction(db, async (tx) => {
+        const current = (await tx.get(pickupRef)).data();
 
-    weights.forEach((item) => {
-        const rate = POINTS_RATE[item.type] || 1;
-        totalPoints += item.actual * rate;
-    });
+        if (current?.status !== "assigned") throw new Error("Pickup is not open");
 
-    // ✅ update pickup
-    await updateDoc(pickupRef, {
-        status: "completed",
-        actualWeights: weights,
-        pointsEarned: totalPoints,
-        proofImageUrl: imageUrl || null,
-        completedAt: serverTimestamp(),
-        completedBy: agentId,
-    });
-
-    // 🔥 CORRECT USER UPDATE (FIXED)
-    const userSnap = await getDoc(userRef);
-
-    if (userSnap.exists()) {
-        const userData = userSnap.data();
-
-        const currentPoints = userData.totalPoints || 0;
-
-        const newTotalPoints = currentPoints + totalPoints;
-
-        // 🌳 trees based on TOTAL points (NOT per pickup)
-        const newTrees = Math.floor(newTotalPoints / 100);
-
-        await updateDoc(userRef, {
-            totalPoints: newTotalPoints,
-            treesPlanted: newTrees,
+        tx.update(pickupRef, {
+            status: "completed",
+            completedAt: serverTimestamp(),
+            completedBy: agentId,
+            actualWeights,
+            proofImageUrl,
+            pointsEarned,
         });
-    }
 
-    // 🔔 notify user
-    await createNotification(
-        pickup.userId,
-        "✅ Your pickup has been completed",
-        "completed"
-    );
+        // lastPickupId lets firestore.rules match these points to the pickup
+        tx.update(doc(db, "users", pickup.userId), {
+            totalPoints: increment(pointsEarned),
+            lastPickupId: pickup.id,
+        });
+    });
+
+    await notify(pickup.userId, "✅ Your pickup has been completed", "completed");
+
+    return pointsEarned;
 };

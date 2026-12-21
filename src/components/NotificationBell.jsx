@@ -25,12 +25,16 @@ function NotificationBell() {
 
     return (
         <div className="relative">
-            <button onClick={() => navigate("/notifications")}>
-                <Bell className="text-white" />
+            <button
+                onClick={() => navigate("/app/notifications")}
+                aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : "Notifications"}
+                className="grid place-items-center w-11 h-11 rounded-full text-primary hover:bg-surface-container-high transition-colors"
+            >
+                <Bell size={22} aria-hidden="true" />
             </button>
 
             {unreadCount > 0 && (
-                <span className="absolute -top-1 -right-1 bg-red-500 text-xs px-1 rounded-full">
+                <span aria-hidden="true" className="absolute top-1 right-1 min-w-5 px-1 text-center text-xs font-semibold rounded-full bg-error-container text-on-error-container pointer-events-none">
                     {unreadCount}
                 </span>
             )}

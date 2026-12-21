@@ -1,103 +1,130 @@
-import { motion } from "framer-motion";
-import { History } from "lucide-react";
-import { useNavigate } from "react-router-dom";
-import { useEffect, useState } from "react";
+import { Gift, History, Shirt, Ticket, TreePine } from "lucide-react";
+import { useState } from "react";
+import toast from "react-hot-toast";
 import { useAuth } from "../context/AuthContext";
-import { doc, onSnapshot } from "firebase/firestore";
-import { db } from "../firebase/firebase";
 import { redeemRewardFirestore } from "../firebase/rewardService";
+import Button from "../components/ui/Button";
+import ConfirmDialog from "../components/ui/ConfirmDialog";
+import Hero from "../components/ui/Hero";
+import PageHeader from "../components/ui/PageHeader";
+import ProgressBar from "../components/ui/ProgressBar";
+import Section from "../components/ui/Section";
+import { plain } from "../config/format";
+
+// Keep names and prices the same as in firestore.rules
+const REWARDS = [
+    { id: 1, name: "₹50 Amazon Voucher", cost: 200, icon: Ticket },
+    { id: 2, name: "Plant a Tree 🌳", cost: 300, icon: TreePine },
+    { id: 3, name: "Eco T-Shirt", cost: 500, icon: Shirt },
+];
 
 function Rewards() {
-    const navigate = useNavigate();
-    const { currentUser } = useAuth();
-
-    const [pointsData, setPointsData] = useState({
-        totalPoints: 0,
-        redeemedPoints: 0
-    });
-
-    // 🔥 USER POINTS
-    useEffect(() => {
-        if (!currentUser) return;
-
-        const userRef = doc(db, "users", currentUser.uid);
-
-        return onSnapshot(userRef, (snap) => {
-            if (snap.exists()) {
-                const data = snap.data();
-
-                setPointsData({
-                    totalPoints: data.totalPoints || 0,
-                    redeemedPoints: data.redeemedPoints || 0
-                });
-            }
-        });
-    }, [currentUser]);
+    const { currentUser, userData } = useAuth();
+    const [redeeming, setRedeeming] = useState(null);
+    const [confirming, setConfirming] = useState(null);
 
     const availablePoints =
-        pointsData.totalPoints - pointsData.redeemedPoints;
-
-    const rewards = [
-        { id: 1, name: "₹50 Amazon Voucher", cost: 200 },
-        { id: 2, name: "Plant a Tree 🌳", cost: 300 },
-        { id: 3, name: "Eco T-Shirt", cost: 500 },
-    ];
+        (userData?.totalPoints || 0) - (userData?.redeemedPoints || 0);
 
     const handleRedeem = async (reward) => {
         if (!currentUser) return;
 
-        await redeemRewardFirestore(currentUser.uid, reward);
+        setRedeeming(reward.id);
+
+        try {
+            await redeemRewardFirestore(currentUser.uid, reward);
+            toast.success(`${plain(reward.name)} redeemed. Watch your email for it.`);
+        } catch (err) {
+            console.error(err);
+            toast.error("Could not redeem. No points were taken.");
+        } finally {
+            setRedeeming(null);
+        }
     };
 
     return (
-        <div className="space-y-6">
-            <div className="flex justify-between items-center">
-                <h2 className="text-2xl font-bold">Rewards</h2>
+        <div className="space-y-8">
+            <PageHeader
+                title="Rewards"
+                action={
+                    <Button to="/app/reward-history" variant="secondary">
+                        <History size={18} aria-hidden="true" />
+                        History
+                    </Button>
+                }
+            />
 
-                <History
-                    className="cursor-pointer text-gray-400 hover:text-primary transition"
-                    onClick={() => navigate("/reward-history")}
-                />
-            </div>
+            <Hero icon={Gift}>
+                <p className="font-medium">Available balance</p>
+                <p className="mt-1 font-headline text-5xl font-extrabold tabular-nums">
+                    {availablePoints.toLocaleString()}{" "}
+                    <span className="text-xl font-bold">RePoints</span>
+                </p>
+                <p className="mt-4 text-sm">Spending RePoints never lowers your level.</p>
+            </Hero>
 
-            <p className="text-sm text-gray-400">
-                Available Points:{" "}
-                <span className="text-primary font-semibold">
-                    {availablePoints}
-                </span>
-            </p>
+            <Section title="Available rewards">
+                <ul className="grid gap-5 sm:grid-cols-2 md:grid-cols-3">
+                    {REWARDS.map((reward) => {
+                        const name = plain(reward.name);
+                        const missing = reward.cost - availablePoints;
 
-            {rewards.map((reward) => (
-                <motion.div
-                    key={reward.id}
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="bg-[#111827] border border-white/10 rounded-2xl p-5 flex justify-between items-center"
+                        return (
+                            <li key={reward.id} className="flex flex-col overflow-hidden rounded-xl bg-surface-container-lowest shadow-ambient">
+                                <div aria-hidden="true" className="grid place-items-center h-36 bg-secondary-container text-on-secondary-container">
+                                    <reward.icon strokeWidth={1.25} className="w-16 h-16" />
+                                </div>
+                                <div className="flex flex-col flex-1 p-5">
+                                    <h3 className="text-lg font-bold">{name}</h3>
+                                    <p className="mt-1 mb-5 font-semibold text-secondary tabular-nums">
+                                        {reward.cost} RePoints
+                                    </p>
+                                    <div className="mt-auto">
+                                        {missing > 0 ? (
+                                            <>
+                                                <ProgressBar
+                                                    value={(availablePoints / reward.cost) * 100}
+                                                    label={`Progress to ${name}`}
+                                                />
+                                                <p className="mt-2 text-sm text-on-surface-variant">
+                                                    {missing} more RePoints needed
+                                                </p>
+                                            </>
+                                        ) : (
+                                            <Button
+                                                onClick={() => setConfirming(reward)}
+                                                disabled={redeeming !== null}
+                                                aria-label={`Redeem ${name}`}
+                                                className="w-full"
+                                            >
+                                                {redeeming === reward.id ? "Redeeming…" : "Redeem"}
+                                            </Button>
+                                        )}
+                                    </div>
+                                </div>
+                            </li>
+                        );
+                    })}
+                </ul>
+            </Section>
+
+            {confirming && (
+                <ConfirmDialog
+                    title={`Redeem ${plain(confirming.name)}?`}
+                    confirmLabel="Redeem"
+                    onConfirm={() => handleRedeem(confirming)}
+                    onClose={() => setConfirming(null)}
                 >
-                    <div>
-                        <p className="font-medium">
-                            {reward.name}
-                        </p>
-                        <p className="text-sm text-gray-400">
-                            {reward.cost} pts
-                        </p>
-                    </div>
-
-                    <button
-                        onClick={() => handleRedeem(reward)}
-                        disabled={availablePoints < reward.cost}
-                        className={`
-              px-4 py-2 rounded-xl text-sm font-medium
-              ${availablePoints >= reward.cost
-                                ? "bg-primary"
-                                : "bg-gray-600 cursor-not-allowed"
-                            }
-            `}
-                    >
-                        Redeem
-                    </button>
-                </motion.div>
-            ))}
+                    <p>
+                        This costs {confirming.cost} RePoints. You will have{" "}
+                        {(availablePoints - confirming.cost).toLocaleString()} left.
+                    </p>
+                    <p className="mt-2 break-words">
+                        We send the details to <strong>{currentUser.email}</strong>.
+                    </p>
+                    <p className="mt-2 text-on-surface-variant">This cannot be undone.</p>
+                </ConfirmDialog>
+            )}
         </div>
     );
 }

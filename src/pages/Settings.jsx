@@ -1,109 +1,120 @@
 import { useAuth } from "../context/AuthContext";
-import { useState, useEffect } from "react";
+import { useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { Monitor, Moon, Sun } from "lucide-react";
+import toast from "react-hot-toast";
 import { doc, updateDoc } from "firebase/firestore";
 import { db } from "../firebase/firebase";
+import { getTheme, setTheme } from "../config/theme";
+import Button from "../components/ui/Button";
+import Card from "../components/ui/Card";
+import Chip from "../components/ui/Chip";
+import Input from "../components/ui/Input";
+import PageHeader from "../components/ui/PageHeader";
 
 function Settings() {
     const { currentUser, userData } = useAuth();
+    const navigate = useNavigate();
 
+    // Set when Schedule sent the user here to add an address mid-booking
+    const items = useLocation().state?.items;
+
+    // ProtectedRoute waits for userData, so it is already here on first render
     const [form, setForm] = useState({
-        name: "",
-        phone: "",
-        address: "",
-        notifications: true,
+        name: userData?.name || "",
+        phone: userData?.phone || "",
+        address: userData?.address || "",
     });
+    const [saving, setSaving] = useState(false);
 
-    useEffect(() => {
-        if (userData) {
-            setForm({
-                name: userData.name || "",
-                phone: userData.phone || "",
-                address: userData.address || "",
-                notifications: userData.notifications ?? true,
-            });
+    const change = (field) => (e) => setForm({ ...form, [field]: e.target.value });
+
+    const save = async (e) => {
+        e.preventDefault();
+        setSaving(true);
+
+        try {
+            await updateDoc(doc(db, "users", currentUser.uid), form);
+            toast.success("Settings saved");
+
+            if (items && form.address) navigate("/app/schedule", { state: { items } });
+        } catch (err) {
+            console.error(err);
+            toast.error("Could not save. Try again.");
+        } finally {
+            setSaving(false);
         }
-    }, [userData]);
-
-    const save = async () => {
-        await updateDoc(doc(db, "users", currentUser.uid), form);
     };
 
     return (
-        <div className="space-y-6">
+        <div className="max-w-2xl space-y-6">
+            <PageHeader title="Settings" />
 
-            <h2 className="text-xl font-semibold">⚙️ Settings</h2>
+            <form onSubmit={save}>
+                <Card className="space-y-5">
+                    <h2 className="text-lg font-bold">Your details</h2>
+                    <Input label="Name" autoComplete="name" value={form.name} onChange={change("name")} />
+                    <Input label="Phone" type="tel" autoComplete="tel" value={form.phone} onChange={change("phone")} />
+                    <Input
+                        label="Address"
+                        autoComplete="street-address"
+                        hint="Agents collect your waste here"
+                        value={form.address}
+                        onChange={change("address")}
+                    />
+                    <Button type="submit" disabled={saving} className="w-full min-h-12">
+                        {saving ? "Saving…" : "Save changes"}
+                    </Button>
+                </Card>
+            </form>
 
-            <Section title="Profile">
-                <Input label="Name" value={form.name} onChange={v => setForm({ ...form, name: v })} />
-                <Input label="Phone" value={form.phone} onChange={v => setForm({ ...form, phone: v })} />
-            </Section>
+            <ThemePicker />
 
-            <Section title="Address">
-                <Input label="Address" value={form.address} onChange={v => setForm({ ...form, address: v })} />
-            </Section>
-
-            <Section title="Preferences">
-                <Toggle label="Notifications" value={form.notifications} onChange={v => setForm({ ...form, notifications: v })} />
-            </Section>
-
-            <Section title="About">
-                <p className="text-sm text-gray-400">
-                    Made with ❤️ by{" "}
+            <Card variant="tonal">
+                <h2 className="text-lg font-bold">About</h2>
+                <p className="mt-2 text-on-surface-variant">
+                    Made by{" "}
                     <a
                         href="https://github.com/dhrxvjhx"
                         target="_blank"
-                        className="text-primary underline"
+                        rel="noreferrer"
+                        className="inline-flex items-center min-h-11 font-semibold text-secondary underline underline-offset-4"
                     >
                         Dhruv Jha
                     </a>
                 </p>
-                <p className="text-xs text-gray-500 mt-1">Version 1.0.0</p>
-            </Section>
-
-            <button
-                onClick={save}
-                className="w-full py-3 bg-primary rounded-xl"
-            >
-                Save Changes
-            </button>
+                <p className="text-sm text-on-surface-variant">Version 1.0.0</p>
+            </Card>
         </div>
     );
 }
 
-function Section({ title, children }) {
-    return (
-        <div className="bg-[#020617] p-4 rounded-2xl space-y-3">
-            <p className="text-xs text-gray-400">{title}</p>
-            {children}
-        </div>
-    );
-}
+const THEMES = [
+    { value: "system", label: "Device", icon: Monitor },
+    { value: "light", label: "Light", icon: Sun },
+    { value: "dark", label: "Dark", icon: Moon },
+];
 
-function Input({ label, value, onChange }) {
-    return (
-        <div>
-            <p className="text-xs text-gray-400 mb-1">{label}</p>
-            <input
-                value={value}
-                onChange={(e) => onChange(e.target.value)}
-                className="w-full bg-[#111827] p-3 rounded-xl"
-            />
-        </div>
-    );
-}
+function ThemePicker() {
+    const [theme, setCurrent] = useState(getTheme);
 
-function Toggle({ label, value, onChange }) {
+    const choose = (value) => {
+        setTheme(value);
+        setCurrent(value);
+    };
+
     return (
-        <div className="flex justify-between items-center">
-            <p>{label}</p>
-            <div
-                onClick={() => onChange(!value)}
-                className={`w-10 h-5 rounded-full p-1 cursor-pointer ${value ? "bg-primary" : "bg-gray-600"
-                    }`}
-            >
-                <div className="w-4 h-4 bg-white rounded-full" />
+        <Card>
+            <h2 className="mb-4 text-lg font-bold">Appearance</h2>
+            <div role="group" aria-label="Theme" className="flex flex-wrap gap-2">
+                {THEMES.map(({ value, label, icon: Icon }) => (
+                    <Chip key={value} active={theme === value} onClick={() => choose(value)}>
+                        <Icon size={16} aria-hidden="true" />
+                        {label}
+                    </Chip>
+                ))}
             </div>
-        </div>
+        </Card>
     );
 }
 

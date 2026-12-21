@@ -2,12 +2,31 @@
 @tailwind components;
 @tailwind utilities;
 
-.glass-card {
-    @apply bg-white/5 backdrop-blur-lg border border-white/10 rounded-2xl shadow-xl;
+@layer base {
+    body {
+        @apply bg-surface text-on-surface font-sans antialiased;
+        accent-color: rgb(var(--secondary));
+        caret-color: rgb(var(--secondary));
+    }
+
+    h1, h2, h3 {
+        @apply font-headline tracking-tight;
+        text-wrap: balance;
+    }
+
+    ::selection {
+        @apply bg-secondary-fixed text-on-secondary-fixed;
+    }
+
+    :focus-visible {
+        @apply outline outline-2 outline-offset-2 outline-secondary;
+    }
 }
 
-/* Hide scrollbar but allow scroll */
-::-webkit-scrollbar {
-    width: 0px;
-    background: transparent;
+/* Hide scrollbar but allow scroll on phones */
+@media (max-width: 767px) {
+    ::-webkit-scrollbar {
+        width: 0px;
+        background: transparent;
+    }
 }

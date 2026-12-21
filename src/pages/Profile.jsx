@@ -1,26 +1,45 @@
 import { useAuth } from "../context/AuthContext";
 import { useEffect, useState } from "react";
 import { collection, query, where, onSnapshot } from "firebase/firestore";
+import { Banknote, CircleCheck, Clock, Copy, Lock, LogOut, Recycle, Settings, Share2, Sparkles, TreeDeciduous, Truck } from "lucide-react";
+import { getPickupCounts } from "../firebase/pickupService";
 import { db } from "../firebase/firebase";
-import { LEVELS, BADGES } from "../config/gamification";
-import { useNavigate } from "react-router-dom";
+import { BADGES, getLevel } from "../config/gamification";
+import { RUPEES_PER_POINT, sumPoints } from "../config/points";
+import toast from "react-hot-toast";
+import Button from "../components/ui/Button";
+import Card from "../components/ui/Card";
+import Dialog from "../components/ui/Dialog";
+import Hero from "../components/ui/Hero";
+import PageHeader from "../components/ui/PageHeader";
+import ProgressBar from "../components/ui/ProgressBar";
+import Section from "../components/ui/Section";
+import Stat from "../components/ui/Stat";
+
+const ROLE_LABEL = { agent: "Pickup agent", admin: "Admin" };
 
 function Profile() {
     const { currentUser, userData, logout } = useAuth();
     const [pickups, setPickups] = useState([]);
+    const [counts, setCounts] = useState(null);
     const [showBadges, setShowBadges] = useState(false);
-    const navigate = useNavigate();
 
     const role = userData?.role || "user";
 
     useEffect(() => {
         if (!currentUser) return;
 
+        if (role === "admin") {
+            getPickupCounts().then(setCounts).catch((error) => {
+                console.error(error);
+                toast.error("Could not load the pickup counts");
+            });
+            return;
+        }
+
         let q;
 
-        if (role === "admin") {
-            q = collection(db, "pickups");
-        } else if (role === "agent") {
+        if (role === "agent") {
             q = query(
                 collection(db, "pickups"),
                 where("assignedAgentId", "==", currentUser.uid)
@@ -41,13 +60,7 @@ function Profile() {
     const pickupCount = pickups.length;
     const completed = pickups.filter(p => p.status === "completed").length;
     const trees = Math.floor(totalPoints / 100);
-
-    const level =
-        LEVELS.find(l => totalPoints >= l.min && totalPoints < l.max) ||
-        LEVELS[LEVELS.length - 1];
-
-    const progress =
-        ((totalPoints - level.min) / (level.max - level.min)) * 100;
+    const level = getLevel(totalPoints);
 
     const badgeState = BADGES.map(b => ({
         ...b,
@@ -58,168 +71,141 @@ function Profile() {
         }),
     }));
 
+    const copyCode = async () => {
+        if (!userData?.referralCode) {
+            toast.error("No code available");
+            return;
+        }
+
+        try {
+            await navigator.clipboard.writeText(userData.referralCode);
+            toast.success("Code copied");
+        } catch {
+            toast.error("Could not copy. Select the code and copy it by hand.");
+        }
+    };
+
+    const stats = {
+        user: [
+            { icon: Sparkles, label: "XP", value: totalPoints.toLocaleString() },
+            { icon: Recycle, label: "Pickups", value: pickupCount },
+            { icon: TreeDeciduous, label: "Trees", value: trees },
+        ],
+        agent: [
+            { icon: Truck, label: "Assigned", value: pickupCount },
+            { icon: CircleCheck, label: "Completed", value: completed },
+            { icon: Banknote, label: "Earned", value: `₹${(sumPoints(pickups) * RUPEES_PER_POINT).toFixed(2)}` },
+        ],
+        admin: [
+            { icon: Recycle, label: "Total", value: counts?.total ?? "–" },
+            { icon: CircleCheck, label: "Completed", value: counts?.completed ?? "–" },
+            { icon: Clock, label: "Open", value: counts ? counts.total - counts.completed : "–" },
+        ],
+    }[role];
+
     return (
-        <div className="space-y-6">
-
-            {/* HERO */}
-            <div className="bg-gradient-to-br from-[#1e293b] to-[#020617] p-6 rounded-3xl relative">
-
-                <button
-                    onClick={() => navigate("/settings")}
-                    className="absolute top-4 right-4 text-xs bg-white/10 px-3 py-1 rounded-xl"
+        <div className="space-y-8">
+            <div className="flex flex-wrap items-center gap-5">
+                <span
+                    aria-hidden="true"
+                    className="grid place-items-center shrink-0 w-24 h-24 rounded-full bg-cta text-white font-headline text-4xl font-extrabold"
                 >
-                    ⚙️ Settings
-                </button>
-
-                <div className="flex items-center gap-4">
-                    <div className="w-16 h-16 bg-primary rounded-2xl flex items-center justify-center text-xl">
-                        {role === "user" && "♻️"}
-                        {role === "agent" && "🚚"}
-                        {role === "admin" && "🧠"}
-                    </div>
-
-                    <div>
-                        <h2 className="text-lg font-semibold">{userData?.name}</h2>
-
-                        {role === "user" && (
-                            <p className="text-sm text-primary">
-                                Level {level.level} • {level.title}
-                            </p>
-                        )}
-
-                        {role !== "user" && (
-                            <p className="text-sm text-primary capitalize">{role}</p>
-                        )}
-                    </div>
+                    {(userData?.name || "R").charAt(0).toUpperCase()}
+                </span>
+                <div className="flex-1 min-w-40">
+                    <PageHeader title={userData?.name || "Profile"} tabTitle="Profile">
+                        {ROLE_LABEL[role] ?? `Level ${level.level}, ${level.title}`}
+                    </PageHeader>
                 </div>
-
-                {/* USER PROGRESS */}
-                {role === "user" && (
-                    <div className="mt-5">
-                        <div className="flex justify-between text-xs text-gray-400">
-                            <span>{totalPoints} pts</span>
-                            <span>{level.max}</span>
-                        </div>
-
-                        <div className="h-2 bg-[#111827] rounded-full mt-1">
-                            <div
-                                className="h-2 bg-primary rounded-full"
-                                style={{ width: `${progress}%` }}
-                            />
-                        </div>
-                    </div>
-                )}
+                <Button to="/app/settings" variant="secondary">
+                    <Settings size={18} aria-hidden="true" />
+                    Settings
+                </Button>
             </div>
 
-            {/* STATS */}
-            <div className="grid grid-cols-3 gap-3">
-
-                {role === "user" && (
-                    <>
-                        <Stat label="Points" value={totalPoints} />
-                        <Stat label="Pickups" value={pickupCount} />
-                        <Stat label="Trees" value={trees} />
-                    </>
-                )}
-
-                {role === "agent" && (
-                    <>
-                        <Stat label="Assigned" value={pickupCount} />
-                        <Stat label="Completed" value={completed} />
-                        <Stat label="Earnings" value={`₹${userData?.earnings || 0}`} />
-                    </>
-                )}
-
-                {role === "admin" && (
-                    <>
-                        <Stat label="Total" value={pickupCount} />
-                        <Stat label="Completed" value={completed} />
-                        <Stat label="Pending" value={pickupCount - completed} />
-                    </>
-                )}
-            </div>
-
-            {/* BADGES */}
             {role === "user" && (
-                <div
-                    className="bg-[#020617] p-4 rounded-2xl cursor-pointer"
-                    onClick={() => setShowBadges(true)}
-                >
-                    <p className="text-xs text-gray-400 mb-2">Badges</p>
-
-                    <div className="flex gap-3">
-                        {badgeState.slice(0, 4).map(b => (
-                            <div
-                                key={b.id}
-                                className={`p-3 rounded-xl text-center ${b.unlocked ? "bg-[#111827]" : "bg-gray-800 opacity-40"
-                                    }`}
-                            >
-                                <div>{b.icon}</div>
-                                <p className="text-xs">{b.label}</p>
-                            </div>
-                        ))}
+                <Card>
+                    <div className="flex items-baseline justify-between gap-4 mb-4">
+                        <h2 className="text-lg font-bold">Next level</h2>
+                        <p className="text-sm text-on-surface-variant tabular-nums">
+                            <strong className="font-headline text-lg text-on-surface">{totalPoints.toLocaleString()}</strong>
+                            {" "}/ {level.max.toLocaleString()} XP
+                        </p>
                     </div>
-                </div>
+                    <ProgressBar value={level.progress} label="Progress to the next level" />
+                    <p className="mt-3 text-sm text-on-surface-variant">
+                        {level.next
+                            ? `Keep recycling to become ${level.next.title}.`
+                            : "You are at the top level."}
+                    </p>
+                </Card>
             )}
 
-            {/* 🔥 FIXED MODAL */}
+            {/* Rupee amounts need a full row on phones */}
+            <div className={`grid gap-3 ${role === "agent" ? "grid-cols-2 sm:grid-cols-3 [&>:last-child]:col-span-2 sm:[&>:last-child]:col-span-1" : "grid-cols-3"}`}>
+                {stats?.map((stat) => <Stat key={stat.label} {...stat} />)}
+            </div>
+
+            {role === "user" && (
+                <>
+                    <Section
+                        title="Badges"
+                        action={<Button variant="tertiary" onClick={() => setShowBadges(true)}>View all</Button>}
+                    >
+                        <BadgeGrid badges={badgeState.slice(0, 4)} className="grid-cols-2 sm:grid-cols-4" />
+                    </Section>
+
+                    <Hero icon={Share2} tone="bg-hero">
+                        <h2 className="text-xl font-bold">Invite a friend</h2>
+                        <p className="mt-2 max-w-prose">
+                            You get 50 RePoints when a friend signs up with your code, and they get 20.
+                        </p>
+                        <div className="flex items-center justify-between gap-4 max-w-sm mt-5 pl-6 pr-2 py-2 rounded-full bg-white/15">
+                            <span className="font-headline font-bold tracking-wider select-all">
+                                {userData?.referralCode || "No code yet"}
+                            </span>
+                            <Button variant="light" onClick={copyCode}>
+                                <Copy size={16} aria-hidden="true" />
+                                Copy
+                            </Button>
+                        </div>
+                    </Hero>
+                </>
+            )}
+
             {showBadges && (
-                <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center px-4">
-
-                    <div className="bg-[#020617] w-full max-w-sm rounded-2xl flex flex-col max-h-[80vh]">
-
-                        {/* HEADER (STICKY) */}
-                        <div className="p-4 border-b border-white/10 flex justify-between items-center sticky top-0 bg-[#020617] z-10">
-                            <h3 className="font-semibold">🏆 All Badges</h3>
-                            <button
-                                onClick={() => setShowBadges(false)}
-                                className="text-sm text-gray-400"
-                            >
-                                ✕
-                            </button>
-                        </div>
-
-                        {/* SCROLLABLE CONTENT */}
-                        <div className="p-4 overflow-y-auto">
-
-                            <div className="grid grid-cols-2 gap-3">
-                                {badgeState.map(b => (
-                                    <div
-                                        key={b.id}
-                                        className={`p-4 rounded-xl text-center ${b.unlocked
-                                                ? "bg-[#111827]"
-                                                : "bg-gray-800 opacity-40 grayscale"
-                                            }`}
-                                    >
-                                        <div className="text-lg">{b.icon}</div>
-                                        <p className="text-xs mt-1">{b.label}</p>
-                                    </div>
-                                ))}
-                            </div>
-
-                        </div>
-
-                    </div>
-                </div>
+                <Dialog title="All badges" onClose={() => setShowBadges(false)}>
+                    <BadgeGrid badges={badgeState} className="grid-cols-2 sm:grid-cols-3" />
+                </Dialog>
             )}
 
-            {/* LOGOUT */}
-            <button
-                onClick={logout}
-                className="w-full py-3 bg-red-500/20 text-red-400 rounded-xl"
-            >
-                Logout
-            </button>
+            <Button variant="danger" onClick={logout} className="w-full min-h-12">
+                <LogOut size={18} aria-hidden="true" />
+                Log out
+            </Button>
         </div>
     );
 }
 
-function Stat({ label, value }) {
+function BadgeGrid({ badges, className }) {
     return (
-        <div className="bg-[#111827] p-4 rounded-xl text-center">
-            <p className="text-xs text-gray-400">{label}</p>
-            <p className="text-lg font-semibold">{value}</p>
-        </div>
+        <ul className={`grid gap-3 ${className}`}>
+            {badges.map(({ id, icon: Icon, label, unlocked }) => (
+                <li key={id} className="flex flex-col items-center gap-2 p-4 rounded-md bg-surface-container-low text-center">
+                    <span
+                        aria-hidden="true"
+                        className={`grid place-items-center w-16 h-16 rounded-full ${unlocked
+                            ? "bg-secondary-fixed text-on-secondary-fixed"
+                            : "bg-surface-container-highest text-on-surface-variant"
+                            }`}
+                    >
+                        {unlocked ? <Icon size={28} /> : <Lock size={24} />}
+                    </span>
+                    <span className="text-sm font-semibold">{label}</span>
+                    <span className="text-xs text-on-surface-variant">{unlocked ? "Earned" : "Locked"}</span>
+                </li>
+            ))}
+        </ul>
     );
 }
 

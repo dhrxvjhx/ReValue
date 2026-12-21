@@ -1,22 +1,32 @@
 import { useEffect, useState } from "react";
+import { Camera, ClipboardCheck, ClipboardList, MapPin, Navigation } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import {
     collection,
     query,
-    where,
-    onSnapshot,
-    doc,
-    increment,
-    updateDoc
+    where
 } from "firebase/firestore";
 import { db } from "../firebase/firebase";
+import { subscribe } from "../firebase/subscribe";
+import { completePickup } from "../firebase/pickupService";
 import toast from "react-hot-toast";
+import PickupSummary from "../components/PickupSummary";
+import Button from "../components/ui/Button";
+import Card from "../components/ui/Card";
+import ConfirmDialog from "../components/ui/ConfirmDialog";
 import EmptyState from "../components/ui/EmptyState";
+import Hero from "../components/ui/Hero";
+import Input from "../components/ui/Input";
+import PageHeader from "../components/ui/PageHeader";
+import SkeletonCard from "../components/ui/SkeletonCard";
+import { bySchedule } from "../config/format";
+import { calculatePoints, isFarOff } from "../config/points";
 
 function AgentDashboard() {
     const { currentUser } = useAuth();
-    const [assignedPickups, setAssignedPickups] = useState([]);
+    const [assignedPickups, setAssignedPickups] = useState(null);
     const [loadingId, setLoadingId] = useState(null);
+    const [failed, setFailed] = useState(false);
 
     useEffect(() => {
         if (!currentUser) return;
@@ -27,223 +37,218 @@ function AgentDashboard() {
             where("status", "==", "assigned")
         );
 
-        const unsubscribe = onSnapshot(q, (snapshot) => {
-            const data = snapshot.docs.map(doc => ({
-                id: doc.id,
-                ...doc.data(),
-            }));
-            setAssignedPickups(data);
-        });
-
-        return () => unsubscribe();
+        return subscribe(
+            q,
+            // Next stop first
+            (data) => setAssignedPickups(data.sort(bySchedule)),
+            () => setFailed(true)
+        );
     }, [currentUser]);
 
-    const handleComplete = async (pickupId, actualWeights, image, userId) => {
+    const handleComplete = async (pickup, weights, proofFile) => {
         try {
-            setLoadingId(pickupId);
+            setLoadingId(pickup.id);
 
-            // 🔥 CALCULATE POINTS
-            let totalWeight = 0;
+            const points = await completePickup(pickup, weights, proofFile, currentUser.uid);
 
-            actualWeights.forEach(w => {
-                totalWeight += Number(w.actual || 0);
-            });
-
-            const pointsEarned = Math.round(totalWeight * 10);
-
-            // 🔥 UPDATE PICKUP
-            await updateDoc(doc(db, "pickups", pickupId), {
-                status: "completed",
-                completedAt: new Date(),
-                actualWeights,
-                proofImage: image || null,
-                pointsEarned
-            });
-
-            // 🔥 UPDATE USER POINTS
-            if (userId) {
-                const userRef = doc(db, "users", userId);
-
-                await updateDoc(userRef, {
-                    totalPoints: increment(pointsEarned)
-                });
-            }
-
-            toast.success(`+${pointsEarned} pts awarded!`);
+            toast.success(`Pickup completed, ${points} RePoints awarded`);
         } catch (err) {
             console.error(err);
-            toast.error("Failed to complete pickup");
+            toast.error("Failed to complete pickup. Nothing was saved, try again.");
         } finally {
             setLoadingId(null);
         }
     };
 
     return (
-        <div className="space-y-6">
-            <h2 className="text-xl font-semibold">🚚 Assigned Pickups</h2>
+        <div className="space-y-8">
+            <PageHeader title="Assigned pickups" />
 
-            {assignedPickups.length === 0 ? (
+            {!assignedPickups ? (
+                <SkeletonCard failed={failed} />
+            ) : assignedPickups.length === 0 ? (
                 <EmptyState
+                    icon={ClipboardList}
                     title="No pickups assigned"
-                    subtitle="New tasks will appear here"
+                    subtitle="New pickups appear here as soon as an admin assigns them."
                 />
             ) : (
-                assignedPickups.map(p => (
-                    <PickupCard
-                        key={p.id}
-                        pickup={p}
-                        onComplete={handleComplete}
-                        loading={loadingId === p.id}
-                    />
-                ))
+                <>
+                    <Hero icon={ClipboardList}>
+                        <p className="font-headline text-5xl font-extrabold tabular-nums">{assignedPickups.length}</p>
+                        <p className="mt-1 font-medium">
+                            {assignedPickups.length === 1 ? "pickup to collect" : "pickups to collect"}
+                        </p>
+                    </Hero>
+
+                    <ul className="grid items-start gap-5 md:grid-cols-2">
+                        {assignedPickups.map(p => (
+                            <li key={p.id}>
+                                <PickupCard
+                                    pickup={p}
+                                    onComplete={handleComplete}
+                                    loading={loadingId === p.id}
+                                />
+                            </li>
+                        ))}
+                    </ul>
+                </>
             )}
         </div>
     );
 }
 
-/* 🔹 PICKUP CARD */
 function PickupCard({ pickup, onComplete, loading }) {
+    const [open, setOpen] = useState(false);
     const [weights, setWeights] = useState(
         pickup.items?.map(i => ({
             type: i.type,
             estimated: i.estimated,
-            actual: i.estimated || "" // ✅ PREFILL
+            actual: ""
         })) || []
     );
 
+    const [proofFile, setProofFile] = useState(null);
     const [imagePreview, setImagePreview] = useState(null);
+    const [confirming, setConfirming] = useState(false);
 
-    const handleChange = (index, value) => {
-        const updated = [...weights];
-        updated[index].actual = value;
-        setWeights(updated);
-    };
+    // Free the previous preview when the photo changes or the card goes away
+    useEffect(() => () => imagePreview && URL.revokeObjectURL(imagePreview), [imagePreview]);
+
+    const points = calculatePoints(weights);
+    const kg = Math.round(weights.reduce((sum, w) => sum + Number(w.actual || 0), 0) * 10) / 10;
+    const farOff = weights.filter((w) => isFarOff(w.estimated, w.actual));
+
+    const handleChange = (index, value) =>
+        setWeights(weights.map((w, i) => (i === index ? { ...w, actual: value } : w)));
 
     const handleImage = (e) => {
         const file = e.target.files[0];
         if (!file) return;
 
-        const preview = URL.createObjectURL(file);
-        setImagePreview(preview);
+        setProofFile(file);
+        setImagePreview(URL.createObjectURL(file));
     };
 
-    const validate = () => {
-        for (let w of weights) {
-            if (!w.actual || Number(w.actual) <= 0) {
-                return false;
-            }
-        }
-        return true;
-    };
+    const handleSubmit = (e) => {
+        e.preventDefault();
 
-    const handleSubmit = () => {
-        if (!validate()) {
+        if (weights.some(w => !(Number(w.actual) > 0))) {
             toast.error("Enter valid weights for all items");
             return;
         }
 
-        onComplete(pickup.id, weights, imagePreview, pickup.userId);
+        if (farOff.length > 0) {
+            setConfirming(true);
+            return;
+        }
+
+        onComplete(pickup, weights, proofFile);
     };
 
-    const openMaps = () => {
-        const url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-            pickup.address
-        )}`;
-        window.open(url, "_blank");
-    };
+    const formId = `verify-${pickup.id}`;
 
     return (
-        <div className="bg-[#111827] border border-white/10 p-5 rounded-2xl space-y-4 shadow-md">
+        <Card className="space-y-5">
+            <PickupSummary pickup={pickup} />
 
-            {/* DATE */}
-            <p className="text-sm text-gray-400">
-                {pickup.scheduledDate}
+            <p className="flex items-start gap-2 font-medium">
+                <MapPin size={20} className="shrink-0 mt-0.5 text-secondary" aria-hidden="true" />
+                {pickup.address || "No address"}
             </p>
 
-            {/* ADDRESS */}
-            <p className="text-sm font-medium">
-                {pickup.address}
-            </p>
-
-            {/* MAP BUTTON */}
-            <button
-                onClick={openMaps}
-                className="inline-block text-xs px-3 py-1 rounded-full 
-                           bg-primary/10 text-primary hover:bg-primary/20 transition"
-            >
-                📍 Open in Maps
-            </button>
-
-            {/* ITEMS */}
-            <div className="space-y-3">
-                {weights.map((w, i) => (
-                    <div key={i} className="space-y-1">
-
-                        <p className="text-xs text-gray-400">
-                            {w.type} • est: {w.estimated}kg
-                        </p>
-
-                        <input
-                            type="number"
-                            value={w.actual}
-                            onChange={(e) =>
-                                handleChange(i, e.target.value)
-                            }
-                            className="w-full bg-[#1f2937] border border-white/10 
-                                       rounded-xl px-3 py-2 text-sm 
-                                       focus:outline-none focus:border-primary"
-                        />
-
-                        <p className="text-[10px] text-gray-500">
-                            Edit if needed
-                        </p>
-                    </div>
-                ))}
+            <div className="grid grid-cols-2 gap-3">
+                <Button
+                    variant="secondary"
+                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(pickup.address)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="min-h-12"
+                >
+                    <Navigation size={18} aria-hidden="true" />
+                    Navigate
+                </Button>
+                <Button
+                    variant={open ? "secondary" : "primary"}
+                    onClick={() => setOpen(!open)}
+                    aria-expanded={open}
+                    aria-controls={formId}
+                    className="min-h-12"
+                >
+                    <ClipboardCheck size={18} aria-hidden="true" />
+                    {open ? "Close" : "Verify"}
+                </Button>
             </div>
 
-            {/* IMAGE */}
-            <label className="block">
-                <span className="text-xs text-gray-400">
-                    Upload Proof (Camera / File)
-                </span>
+            <form id={formId} hidden={!open} onSubmit={handleSubmit} className="space-y-5">
+                {weights.map((w, i) => (
+                    <Input
+                        key={i}
+                        label={`${w.type.charAt(0).toUpperCase()}${w.type.slice(1)} weight (kg)`}
+                        hint={`Student's estimate: ${w.estimated} kg`}
+                        type="number"
+                        inputMode="decimal"
+                        min="0"
+                        step="any"
+                        value={w.actual}
+                        onChange={(e) => handleChange(i, e.target.value)}
+                    />
+                ))}
 
-                <div className="mt-2 border border-dashed border-white/20 
-                                rounded-xl p-4 text-center cursor-pointer 
-                                hover:border-primary transition">
-
-                    {imagePreview ? (
+                <label className="relative grid place-items-center min-h-32 p-4 rounded-md bg-surface-container-high text-center cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-secondary">
+                    {imagePreview && (
                         <img
                             src={imagePreview}
-                            alt="preview"
-                            className="h-32 mx-auto rounded-lg object-cover"
+                            alt="Proof you selected"
+                            className="h-32 mb-3 rounded object-cover"
                         />
-                    ) : (
-                        <p className="text-sm text-gray-400">
-                            📸 Tap to upload image
-                        </p>
                     )}
-
+                    <span className="inline-flex items-center gap-2 font-semibold">
+                        <Camera size={20} aria-hidden="true" />
+                        {imagePreview ? "Change photo" : "Add a proof photo"}
+                    </span>
                     <input
                         type="file"
                         accept="image/*"
                         capture="environment"
                         onChange={handleImage}
-                        className="hidden"
+                        className="sr-only"
                     />
-                </div>
-            </label>
+                </label>
 
-            {/* BUTTON */}
-            <button
-                onClick={handleSubmit}
-                disabled={loading}
-                className="w-full py-3 bg-primary rounded-xl text-black font-semibold 
-                           disabled:opacity-50 transition"
-            >
-                {loading ? "Completing..." : "Mark as Completed"}
-            </button>
+                <p role="status" className="flex items-baseline justify-between gap-4 font-semibold">
+                    Total {kg} kg
+                    <span className="font-headline text-lg font-bold text-secondary tabular-nums">
+                        {points.toLocaleString()} RePoints
+                    </span>
+                </p>
 
-        </div>
+                <Button type="submit" disabled={loading} className="w-full min-h-14 !text-base">
+                    {loading ? "Completing…" : "Mark as completed"}
+                </Button>
+            </form>
+
+            {confirming && (
+                <ConfirmDialog
+                    title="Is this weight right?"
+                    cancelLabel="Check again"
+                    confirmLabel="Yes, complete"
+                    onConfirm={() => onComplete(pickup, weights, proofFile)}
+                    onClose={() => setConfirming(false)}
+                >
+                    <ul className="space-y-1">
+                        {farOff.map((w) => (
+                            <li key={w.type}>
+                                <strong><span className="capitalize">{w.type}</span>: {w.actual} kg</strong>, the student estimated {w.estimated} kg
+                            </li>
+                        ))}
+                    </ul>
+                    <p className="mt-3 text-on-surface-variant">
+                        The student gets {points.toLocaleString()} RePoints. This cannot be undone.
+                    </p>
+                </ConfirmDialog>
+            )}
+        </Card>
     );
 }
 

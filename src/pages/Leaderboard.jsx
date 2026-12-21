@@ -1,51 +1,68 @@
-import { motion } from "framer-motion";
 import { useEffect, useState } from "react";
+import { Trophy } from "lucide-react";
+import toast from "react-hot-toast";
 import { getLeaderboard } from "../firebase/firestoreService";
 import { useAuth } from "../context/AuthContext";
+import EmptyState from "../components/ui/EmptyState";
+import PageHeader from "../components/ui/PageHeader";
+import SkeletonCard from "../components/ui/SkeletonCard";
 
 function Leaderboard() {
-    const [users, setUsers] = useState([]);
+    const [users, setUsers] = useState(null);
     const { currentUser } = useAuth();
 
     useEffect(() => {
-        getLeaderboard().then(setUsers);
+        getLeaderboard().then(setUsers).catch((err) => {
+            console.error(err);
+            toast.error("Could not load the leaderboard");
+            setUsers([]);
+        });
     }, []);
 
     return (
-        <div className="space-y-6">
-            <h2 className="text-2xl font-bold">Leaderboard</h2>
+        <div className="space-y-8">
+            <PageHeader title="Leaderboard">Ranked by XP earned since joining.</PageHeader>
 
-            {users.map((user, index) => (
-                <motion.div
-                    key={user.id}
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className={`flex justify-between items-center p-4 rounded-2xl border 
-                        ${user.id === currentUser?.uid
-                            ? "bg-primary/10 border-primary"
-                            : "bg-[#111827] border-white/10"
-                        }`}
-                >
-                    <div className="flex items-center gap-3">
-                        <span className="text-lg font-bold w-6">
-                            {index === 0 ? "🥇" :
-                                index === 1 ? "🥈" :
-                                    index === 2 ? "🥉" :
-                                        `#${index + 1}`}
-                        </span>
+            {!users ? (
+                <SkeletonCard />
+            ) : users.length === 0 ? (
+                <EmptyState
+                    icon={Trophy}
+                    title="No one is ranked yet"
+                    subtitle="Complete a pickup to take the first spot."
+                />
+            ) : (
+                <ol className="space-y-3">
+                    {users.map((user, index) => {
+                        const isMe = user.id === currentUser?.uid;
 
-                        <div>
-                            <p className="font-medium">
-                                {user.name || "Anonymous"}
-                            </p>
-                        </div>
-                    </div>
-
-                    <span className="font-semibold text-primary">
-                        {user.totalPoints || 0} pts
-                    </span>
-                </motion.div>
-            ))}
+                        return (
+                            <li
+                                key={user.id}
+                                className={`flex items-center gap-4 p-4 rounded-md ${isMe
+                                    ? "bg-secondary-container text-on-secondary-container"
+                                    : "bg-surface-container-lowest shadow-ambient"
+                                    }`}
+                            >
+                                <span
+                                    className={`grid place-items-center shrink-0 w-11 h-11 rounded-full font-headline font-bold ${index < 3
+                                        ? "bg-primary text-on-primary"
+                                        : "bg-surface-container-high text-on-surface-variant"
+                                        }`}
+                                >
+                                    {index + 1}
+                                </span>
+                                <span className="flex-1 min-w-0 font-semibold break-words">
+                                    {user.name || "Anonymous"}{isMe && " (you)"}
+                                </span>
+                                <span className="font-headline font-bold tabular-nums">
+                                    {(user.totalPoints || 0).toLocaleString()} XP
+                                </span>
+                            </li>
+                        );
+                    })}
+                </ol>
+            )}
         </div>
     );
 }

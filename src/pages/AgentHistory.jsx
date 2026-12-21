@@ -1,17 +1,27 @@
 import { useEffect, useState } from "react";
+import { CircleCheck, Package, Sparkles } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import {
     collection,
     query,
     where,
-    onSnapshot,
     orderBy
 } from "firebase/firestore";
 import { db } from "../firebase/firebase";
+import { subscribe } from "../firebase/subscribe";
+import EmptyState from "../components/ui/EmptyState";
+import ListRow from "../components/ui/ListRow";
+import PageHeader from "../components/ui/PageHeader";
+import Section from "../components/ui/Section";
+import SkeletonCard from "../components/ui/SkeletonCard";
+import Stat from "../components/ui/Stat";
+import { sumPoints } from "../config/points";
+import { formatDay, formatTime, pickupMaterials, pickupWeight } from "../config/format";
 
 function AgentHistory() {
     const { currentUser } = useAuth();
-    const [completed, setCompleted] = useState([]);
+    const [completed, setCompleted] = useState(null);
+    const [failed, setFailed] = useState(false);
 
     useEffect(() => {
         if (!currentUser) return;
@@ -23,111 +33,55 @@ function AgentHistory() {
             orderBy("completedAt", "desc")
         );
 
-        const unsubscribe = onSnapshot(
-            q,
-            (snapshot) => {
-                const data = snapshot.docs.map(doc => ({
-                    id: doc.id,
-                    ...doc.data(),
-                }));
-                setCompleted(data);
-            },
-            (error) => {
-                console.error("Agent history error:", error);
-            }
-        );
-
-        return () => unsubscribe();
+        return subscribe(q, setCompleted, () => setFailed(true));
     }, [currentUser]);
 
-    /* 🔥 DAILY SUMMARY CALC (SAFE) */
-    const today = new Date().toISOString().split("T")[0];
-
-    const todayPickups = completed.filter(p => {
-        if (!p.completedAt || !p.completedAt.toDate) return false;
-        const date = p.completedAt.toDate().toISOString().split("T")[0];
-        return date === today;
+    const days = new Map();
+    completed?.forEach((p) => {
+        const label = formatDay(p.completedAt);
+        days.set(label, [...(days.get(label) || []), p]);
     });
 
-    const todayPoints = todayPickups.reduce(
-        (sum, p) => sum + (p.pointsEarned || 0),
-        0
-    );
+    const today = days.get("Today") || [];
 
     return (
-        <div className="space-y-6">
+        <div className="space-y-8">
+            <PageHeader title="Completed pickups" tabTitle="History" />
 
-            <h2 className="text-2xl font-bold">📋 Pickup History</h2>
-
-            {/* 🔥 DAILY SUMMARY */}
             <div className="grid grid-cols-2 gap-4">
-
-                <div className="bg-white/5 border border-white/10 rounded-2xl p-4">
-                    <p className="text-xs text-gray-400">Today’s Pickups</p>
-                    <p className="text-xl font-bold mt-1">
-                        {todayPickups.length}
-                    </p>
-                </div>
-
-                <div className="bg-white/5 border border-white/10 rounded-2xl p-4">
-                    <p className="text-xs text-gray-400">Points Earned</p>
-                    <p className="text-xl font-bold text-primary mt-1">
-                        +{todayPoints}
-                    </p>
-                </div>
-
+                <Stat icon={Package} label="Pickups today" value={completed ? today.length : "–"} />
+                <Stat icon={Sparkles} label="Points today" value={completed ? sumPoints(today) : "–"} />
             </div>
 
-            {/* 🔥 HISTORY LIST */}
-            {completed.length === 0 ? (
-                <p className="text-gray-400">No completed pickups</p>
+            {!completed ? (
+                <SkeletonCard failed={failed} />
+            ) : completed.length === 0 ? (
+                <EmptyState
+                    icon={CircleCheck}
+                    title="No completed pickups"
+                    subtitle="Pickups you verify are listed here by day."
+                />
             ) : (
-                completed.map((p) => (
-                    <div
-                        key={p.id}
-                        className="relative bg-[#111827] border border-white/10 p-5 rounded-2xl overflow-hidden"
-                    >
-                        {/* LEFT ACCENT */}
-                        <div className="absolute left-0 top-0 h-full w-1 bg-primary"></div>
-
-                        <div className="space-y-3 ml-2">
-
-                            {/* DATE */}
-                            <p className="text-sm text-gray-400">
-                                {p.scheduledDate || "No date"}
-                                {p.timeSlot ? ` | ${p.timeSlot}` : ""}
-                            </p>
-
-                            {/* POINTS + STATUS */}
-                            <div className="flex justify-between items-center">
-                                <p className="text-lg font-semibold text-primary">
-                                    💰 +{p.pointsEarned || 0} pts
-                                </p>
-
-                                <span className="text-xs px-2 py-1 rounded-full bg-green-500/10 text-green-400">
-                                    Completed
-                                </span>
-                            </div>
-
-                            {/* WASTE BREAKDOWN */}
-                            {p.actualWeights && (
-                                <div className="flex gap-2 flex-wrap text-xs text-gray-400">
-                                    {p.actualWeights.map((w, i) => (
-                                        <span
-                                            key={i}
-                                            className="bg-white/5 px-2 py-1 rounded-md"
-                                        >
-                                            {w.type}: {w.actual}kg
-                                        </span>
-                                    ))}
-                                </div>
-                            )}
-
-                        </div>
-                    </div>
+                [...days].map(([label, pickups]) => (
+                    <Section key={label} title={label}>
+                        <ul className="space-y-3">
+                            {pickups.map((p) => (
+                                <ListRow
+                                    key={p.id}
+                                    icon={CircleCheck}
+                                    title={pickupMaterials(p)}
+                                    meta={[formatTime(p.completedAt), `${pickupWeight(p)} kg`].filter(Boolean).join(", ")}
+                                >
+                                    <span className="font-headline font-bold text-secondary tabular-nums">
+                                        +{p.pointsEarned || 0}
+                                    </span>
+                                    <span className="block text-xs text-on-surface-variant">points</span>
+                                </ListRow>
+                            ))}
+                        </ul>
+                    </Section>
                 ))
             )}
-
         </div>
     );
 }

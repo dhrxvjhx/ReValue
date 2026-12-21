@@ -6,13 +6,18 @@ const RoleRedirect = () => {
 
     if (loading) return null;
 
+    // 🚨 ONBOARDING CHECK
+    if (!userData?.hasOnboarded) {
+        return <Navigate to="/onboarding" replace />;
+    }
+
     switch (userData?.role) {
         case "admin":
-            return <Navigate to="/admin/overview" replace />;
+            return <Navigate to="/app/admin/overview" replace />;
         case "agent":
-            return <Navigate to="/agent" replace />;
+            return <Navigate to="/app/agent" replace />;
         default:
-            return <Navigate to="/dashboard" replace />;
+            return <Navigate to="/app/dashboard" replace />;
     }
 };
 

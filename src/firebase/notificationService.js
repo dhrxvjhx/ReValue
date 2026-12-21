@@ -4,11 +4,11 @@ import {
     serverTimestamp,
     query,
     where,
-    onSnapshot,
     updateDoc,
     doc,
     orderBy
 } from "firebase/firestore";
+import { subscribe } from "./subscribe";
 import { db } from "./firebase";
 
 /* 🔥 CREATE NOTIFICATION */
@@ -27,21 +27,14 @@ export const createNotification = async (
 };
 
 /* 🔥 REAL-TIME SUBSCRIBE */
-export const subscribeToNotifications = (uid, callback) => {
+export const subscribeToNotifications = (uid, callback, onError) => {
     const q = query(
         collection(db, "notifications"),
         where("userId", "==", uid),
         orderBy("createdAt", "desc")
     );
 
-    return onSnapshot(q, (snapshot) => {
-        const data = snapshot.docs.map((doc) => ({
-            id: doc.id,
-            ...doc.data(),
-        }));
-
-        callback(data);
-    });
+    return subscribe(q, callback, onError);
 };
 
 /* ✅ MARK AS READ */

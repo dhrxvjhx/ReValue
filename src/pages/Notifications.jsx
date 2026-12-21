@@ -1,125 +1,111 @@
 import { useEffect, useState } from "react";
+import { Bell, CircleCheck, Trash2, Truck } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import {
     subscribeToNotifications,
     markNotificationAsRead
 } from "../firebase/notificationService";
 import { db } from "../firebase/firebase";
-import {
-    collection,
-    query,
-    where,
-    getDocs,
-    deleteDoc,
-    doc
-} from "firebase/firestore";
+import { deleteDoc, doc } from "firebase/firestore";
+import toast from "react-hot-toast";
+import Button from "../components/ui/Button";
+import Chip from "../components/ui/Chip";
+import EmptyState from "../components/ui/EmptyState";
+import ListRow from "../components/ui/ListRow";
+import PageHeader from "../components/ui/PageHeader";
+import SkeletonCard from "../components/ui/SkeletonCard";
+import { formatDay, formatTime, plain } from "../config/format";
+
+const ICONS = { assigned: Truck, completed: CircleCheck };
 
 function Notifications() {
     const { currentUser } = useAuth();
 
-    const [notifications, setNotifications] = useState([]);
-    const [filter, setFilter] = useState("unread"); // 🔥 DEFAULT FIX
+    const [notifications, setNotifications] = useState(null);
+    const [filter, setFilter] = useState("unread");
+    const [failed, setFailed] = useState(false);
 
     useEffect(() => {
         if (!currentUser) return;
 
-        const unsubscribe = subscribeToNotifications(
-            currentUser.uid,
-            setNotifications
-        );
-
-        return () => unsubscribe();
+        return subscribeToNotifications(currentUser.uid, setNotifications, () => setFailed(true));
     }, [currentUser]);
 
-    // 🔥 FILTER LOGIC
     const filtered =
         filter === "unread"
-            ? notifications.filter((n) => !n.read)
+            ? notifications?.filter((n) => !n.read)
             : notifications;
 
     const handleRead = async (id) => {
-        await markNotificationAsRead(id);
+        try {
+            await markNotificationAsRead(id);
+        } catch (err) {
+            console.error(err);
+            toast.error("Could not mark as read. Try again.");
+        }
     };
 
     const clearAll = async () => {
-        const q = query(
-            collection(db, "notifications"),
-            where("userId", "==", currentUser.uid)
-        );
+        if (!window.confirm("Delete all notifications? This cannot be undone.")) return;
 
-        const snapshot = await getDocs(q);
-
-        snapshot.forEach(async (docSnap) => {
-            await deleteDoc(doc(db, "notifications", docSnap.id));
-        });
+        try {
+            await Promise.all(
+                notifications.map((n) => deleteDoc(doc(db, "notifications", n.id)))
+            );
+        } catch (err) {
+            console.error(err);
+            toast.error("Some notifications could not be deleted");
+        }
     };
 
     return (
         <div className="space-y-6">
+            <PageHeader
+                title="Notifications"
+                action={notifications?.length > 0 && (
+                    <Button variant="danger" onClick={clearAll} className="shrink-0">
+                        <Trash2 size={16} aria-hidden="true" />
+                        Clear all
+                    </Button>
+                )}
+            />
 
-            {/* HEADER */}
-            <div className="flex justify-between items-center">
-                <h2 className="text-2xl font-bold">Notifications</h2>
-
-                <button
-                    onClick={clearAll}
-                    className="text-red-400 text-sm"
-                >
-                    Clear All
-                </button>
+            <div role="group" aria-label="Filter" className="flex gap-2">
+                <Chip active={filter === "unread"} onClick={() => setFilter("unread")}>Unread</Chip>
+                <Chip active={filter === "all"} onClick={() => setFilter("all")}>All</Chip>
             </div>
 
-            {/* FILTER */}
-            <div className="flex gap-2">
-                <button
-                    onClick={() => setFilter("unread")}
-                    className={`px-4 py-1 rounded-xl ${filter === "unread"
-                            ? "bg-primary"
-                            : "bg-[#1f2937]"
-                        }`}
-                >
-                    Unread
-                </button>
-
-                <button
-                    onClick={() => setFilter("all")}
-                    className={`px-4 py-1 rounded-xl ${filter === "all"
-                            ? "bg-primary"
-                            : "bg-[#1f2937]"
-                        }`}
-                >
-                    All
-                </button>
-            </div>
-
-            {/* LIST */}
-            {filtered.length === 0 ? (
-                <div className="text-gray-400 text-sm">
-                    {filter === "unread"
-                        ? "No unread notifications"
-                        : "No notifications"}
-                </div>
+            {!filtered ? (
+                <SkeletonCard failed={failed} what="notifications" />
+            ) : filtered.length === 0 ? (
+                <EmptyState
+                    icon={Bell}
+                    title={filter === "unread" ? "You are all caught up" : "No notifications"}
+                    subtitle="We tell you here when a pickup is assigned or completed."
+                />
             ) : (
-                filtered.map((n) => (
-                    <div
-                        key={n.id}
-                        onClick={() => handleRead(n.id)}
-                        className={`
-                            p-4 rounded-xl border cursor-pointer
-                            ${n.read
-                                ? "bg-[#111827] border-white/10"
-                                : "bg-primary/10 border-primary"
-                            }
-                        `}
-                    >
-                        <p className="text-sm">{n.title}</p>
-
-                        <p className="text-xs text-gray-400 mt-1">
-                            {n.createdAt?.toDate?.().toLocaleString() ||
-                                "Just now"}
-                        </p>
-                    </div>
-                ))
+                <ul className="space-y-3">
+                    {filtered.map((n) => (
+                        <ListRow
+                            key={n.id}
+                            icon={ICONS[n.type] ?? Bell}
+                            tone={n.read ? "muted" : "active"}
+                            title={plain(n.title)}
+                            meta={n.createdAt ? `${formatDay(n.createdAt)}, ${formatTime(n.createdAt)}` : "Just now"}
+                        >
+                            {!n.read && (
+                                <Button
+                                    variant="tertiary"
+                                    onClick={() => handleRead(n.id)}
+                                    aria-label={`Mark as read: ${plain(n.title)}`}
+                                    className="!px-3"
+                                >
+                                    Mark read
+                                </Button>
+                            )}
+                        </ListRow>
+                    ))}
+                </ul>
             )}
         </div>
     );

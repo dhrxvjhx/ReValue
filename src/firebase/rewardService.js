@@ -2,46 +2,58 @@ import {
     collection,
     query,
     where,
-    onSnapshot,
-    addDoc,
+    runTransaction,
+    updateDoc,
     serverTimestamp,
     doc,
-    updateDoc,
     increment
 } from "firebase/firestore";
+import { subscribe } from "./subscribe";
 import { db } from "./firebase";
 
-/* 🔥 SUBSCRIBE TO REWARD HISTORY */
-export const subscribeToRewards = (uid, callback) => {
+/* SUBSCRIBE TO REWARD HISTORY */
+export const subscribeToRewards = (uid, callback, onError) => {
     const q = query(
         collection(db, "rewards"),
         where("userId", "==", uid)
     );
 
-    return onSnapshot(q, (snapshot) => {
-        const data = snapshot.docs.map(doc => ({
-            id: doc.id,
-            ...doc.data()
-        }));
-
-        callback(data);
-    });
+    return subscribe(q, callback, onError);
 };
 
-/* 🔥 REDEEM REWARD */
-export const redeemRewardFirestore = async (uid, reward) => {
-    // 1️⃣ store reward
-    await addDoc(collection(db, "rewards"), {
-        userId: uid,
-        name: reward.name,
-        cost: reward.cost,
-        createdAt: serverTimestamp()
+/* ADMIN: every redeemed reward */
+// shortcut: downloads the whole collection, filter by sentAt on the server once there are thousands
+export const subscribeToAllRewards = (callback, onError) =>
+    subscribe(collection(db, "rewards"), callback, onError);
+
+/* ADMIN: mark a reward as emailed, or pass null to put it back in the queue */
+export const setRewardSent = (rewardId, adminId) =>
+    updateDoc(doc(db, "rewards", rewardId), {
+        sentAt: adminId ? serverTimestamp() : null,
+        sentBy: adminId,
     });
 
-    // 2️⃣ deduct points
-    const userRef = doc(db, "users", uid);
+/* REDEEM REWARD: throws if the balance is too low */
+export const redeemRewardFirestore = (uid, reward) =>
+    runTransaction(db, async (tx) => {
+        const userRef = doc(db, "users", uid);
+        const rewardRef = doc(collection(db, "rewards"));
 
-    await updateDoc(userRef, {
-        redeemedPoints: increment(reward.cost)
+        const user = (await tx.get(userRef)).data();
+        const available = (user.totalPoints || 0) - (user.redeemedPoints || 0);
+
+        if (available < reward.cost) throw new Error("Not enough points");
+
+        tx.set(rewardRef, {
+            userId: uid,
+            name: reward.name,
+            cost: reward.cost,
+            createdAt: serverTimestamp()
+        });
+
+        // lastRewardId lets firestore.rules match this deduction to the reward
+        tx.update(userRef, {
+            redeemedPoints: increment(reward.cost),
+            lastRewardId: rewardRef.id
+        });
     });
-};

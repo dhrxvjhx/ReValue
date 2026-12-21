@@ -1,133 +1,116 @@
 import { useEffect, useState } from "react";
+import { ClipboardCheck, MapPin, Truck } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import {
-    subscribeToPickups,
+    subscribeToOpenPickups,
     assignAgentToPickup
 } from "../firebase/pickupService";
 import { getAgents } from "../firebase/firestoreService";
 import toast from "react-hot-toast";
+import PickupSummary from "../components/PickupSummary";
 import PickupTimeline from "../components/PickupTimeline";
+import WasteTags from "../components/WasteTags";
+import Button from "../components/ui/Button";
+import Card from "../components/ui/Card";
 import EmptyState from "../components/ui/EmptyState";
-
+import Input from "../components/ui/Input";
+import PageHeader from "../components/ui/PageHeader";
+import Section from "../components/ui/Section";
+import SkeletonCard from "../components/ui/SkeletonCard";
+import { bySchedule } from "../config/format";
 
 function AdminPanel() {
-    const { currentUser, userData } = useAuth();
+    const { currentUser } = useAuth();
 
-    const [pickups, setPickups] = useState([]);
+    const [pickups, setPickups] = useState(null);
     const [agents, setAgents] = useState([]);
-    const [loading, setLoading] = useState(true);
+    const [failed, setFailed] = useState(false);
 
     useEffect(() => {
-        if (!currentUser || !userData) return;
+        getAgents().then(setAgents).catch((err) => {
+            console.error(err);
+            toast.error("Could not load the agents. Reload the page to assign pickups.");
+        });
 
-        let unsubscribe;
+        return subscribeToOpenPickups(
+            // Soonest collection first
+            (data) => setPickups(data.sort(bySchedule)),
+            () => setFailed(true)
+        );
+    }, []);
 
-        const init = async () => {
-            try {
-                unsubscribe = subscribeToPickups(
-                    currentUser.uid,
-                    userData.role.toLowerCase(),
-                    (data) => {
-                        setPickups(data);
-                        setLoading(false);
-                    }
-                );
-
-                const agentData = await getAgents();
-                setAgents(agentData);
-            } catch (err) {
-                console.error(err);
-                toast.error("Failed to load data");
-                setLoading(false);
-            }
-        };
-
-        init();
-
-        return () => {
-            if (unsubscribe) unsubscribe();
-        };
-    }, [currentUser, userData]);
-
-    const pending = pickups.filter(p => p.status === "pending");
-    const assigned = pickups.filter(p => p.status === "assigned");
+    const pending = pickups?.filter(p => p.status === "pending");
+    const assigned = pickups?.filter(p => p.status === "assigned");
 
     const handleAssign = async (pickupId, agentId) => {
         try {
-            // ✅ FIX: PASS ADMIN ID
             await assignAgentToPickup(pickupId, agentId, currentUser.uid);
 
-            toast.success("Agent assigned!");
+            toast.success("Agent assigned");
         } catch (err) {
             console.error(err);
-            toast.error("Assignment failed");
+            toast.error("Assignment failed. Try again.");
         }
     };
 
-    if (loading) {
-        return <div className="text-gray-400">Loading...</div>;
-    }
-
     return (
         <div className="space-y-8">
+            <PageHeader title="Assign pickups" />
 
-            {/* 🔥 PENDING */}
-            <Section title="📦 Pending Pickups">
-                {pending.length === 0 ? (
-                    <EmptyState
-                        title="No pending pickups"
-                        subtitle="All pickups are assigned"
-                    />
-                ) : (
-                    pending.map(p => (
-                        <AssignCard
-                            key={p.id}
-                            pickup={p}
-                            agents={agents}
-                            onAssign={handleAssign}
-                        />
-                    ))
-                )}
-            </Section>
+            {!pickups ? (
+                <SkeletonCard failed={failed} />
+            ) : (
+                <>
+                    <Section title={`Waiting for an agent (${pending.length})`}>
+                        {pending.length === 0 ? (
+                            <EmptyState
+                                icon={ClipboardCheck}
+                                title="Nothing is waiting"
+                                subtitle="New requests appear here right away."
+                            />
+                        ) : (
+                            <ul className="grid items-start gap-5 md:grid-cols-2">
+                                {pending.map(p => (
+                                    <li key={p.id}>
+                                        <AssignCard pickup={p} agents={agents} onAssign={handleAssign} />
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </Section>
 
-            {/* 🔥 ASSIGNED */}
-            <Section title="🚚 Assigned Pickups">
-                {assigned.length === 0 ? (
-                    <EmptyState
-                        title="No assigned pickups"
-                        subtitle="Pickups will appear here once assigned"
-                    />
-                ) : (
-                    assigned.map(p => (
-                        <AssignedCard
-                            key={p.id}
-                            pickup={p}
-                            agents={agents}
-                        />
-                    ))
-                )}
-            </Section>
-
+                    <Section title={`On the way (${assigned.length})`}>
+                        {assigned.length === 0 ? (
+                            <EmptyState
+                                icon={Truck}
+                                title="No assigned pickups"
+                                subtitle="Pickups move here once an agent has them."
+                            />
+                        ) : (
+                            <ul className="grid items-start gap-5 md:grid-cols-2">
+                                {assigned.map(p => (
+                                    <li key={p.id}>
+                                        <AssignedCard pickup={p} agents={agents} />
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </Section>
+                </>
+            )}
         </div>
     );
 }
 
-/* 🔹 SECTION */
-function Section({ title, children }) {
+function Address({ children }) {
     return (
-        <div>
-            <h2 className="text-xl font-bold mb-3">{title}</h2>
-            <div className="space-y-4">{children}</div>
-        </div>
+        <p className="flex items-start gap-2 font-medium">
+            <MapPin size={20} className="shrink-0 mt-0.5 text-secondary" aria-hidden="true" />
+            {children || "No address"}
+        </p>
     );
 }
 
-/* 🔹 EMPTY */
-function Empty({ text }) {
-    return <div className="text-gray-400 text-sm">{text}</div>;
-}
-
-/* 🔹 ASSIGN CARD */
 function AssignCard({ pickup, agents, onAssign }) {
     const [selectedAgent, setSelectedAgent] = useState("");
     const [loading, setLoading] = useState(false);
@@ -144,70 +127,44 @@ function AssignCard({ pickup, agents, onAssign }) {
     };
 
     return (
-        <div className="bg-[#111827] border border-white/10 p-5 rounded-2xl space-y-3">
+        <Card className="space-y-5">
+            <PickupSummary pickup={pickup} />
+            <Address>{pickup.address}</Address>
+            <WasteTags pickup={pickup} />
 
-            <p className="text-sm text-gray-400">{pickup.scheduledDate}</p>
-
-            <p className="text-xs text-gray-500">
-                📍 {pickup.address || "No address"}
-            </p>
-
-            <div className="text-xs text-gray-400">
-                {pickup.items?.map((i, idx) => (
-                    <div key={idx}>
-                        {i.type} • {i.estimated}kg
-                    </div>
-                ))}
-            </div>
-
-            <select
+            <Input
+                as="select"
+                label="Agent"
                 value={selectedAgent}
                 onChange={(e) => setSelectedAgent(e.target.value)}
-                className="w-full bg-[#1f2937] p-2 rounded-xl"
             >
-                <option value="">Select Agent</option>
+                <option value="">Select an agent</option>
                 {agents.map(agent => (
                     <option key={agent.id} value={agent.id}>
                         {agent.name || agent.email}
                     </option>
                 ))}
-            </select>
+            </Input>
 
-            <button
-                onClick={handleAssignClick}
-                disabled={loading}
-                className="w-full py-2 bg-primary rounded-xl disabled:opacity-50"
-            >
-                {loading ? "Assigning..." : "Assign to Agent"}
-            </button>
-        </div>
+            <Button onClick={handleAssignClick} disabled={loading} className="w-full min-h-12">
+                {loading ? "Assigning…" : "Assign agent"}
+            </Button>
+        </Card>
     );
 }
 
-/* 🔹 ASSIGNED CARD */
 function AssignedCard({ pickup, agents }) {
     const agent = agents.find(a => a.id === pickup.assignedAgentId);
 
     return (
-        <div className="bg-[#111827] border border-white/10 p-5 rounded-2xl space-y-3">
-
-            <p className="text-sm text-gray-400">{pickup.scheduledDate}</p>
-
-            <p className="text-xs text-gray-500">
-                📍 {pickup.address || "No address"}
+        <Card className="space-y-5">
+            <PickupSummary pickup={pickup} />
+            <Address>{pickup.address}</Address>
+            <p className="text-on-surface-variant">
+                Agent: <strong className="text-on-surface">{agent?.name || agent?.email || "Unknown"}</strong>
             </p>
-
-            <p className="text-green-400 text-sm">
-                Assigned to: {agent?.name || agent?.email || "Unknown"}
-            </p>
-
-            {/* 🔥 TIMELINE */}
-            <PickupTimeline
-                status={pickup.status}
-                pickup={pickup}
-            />
-
-        </div>
+            <PickupTimeline pickup={pickup} />
+        </Card>
     );
 }
 

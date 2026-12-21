@@ -15,6 +15,8 @@ export const uploadImage = async (file) => {
         }
     );
 
+    if (!res.ok) throw new Error(`Image upload failed (${res.status})`);
+
     const data = await res.json();
 
     return data.secure_url;

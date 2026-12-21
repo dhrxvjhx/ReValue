@@ -1,13 +1,22 @@
 import { useEffect, useState } from "react";
+import { Recycle } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
-import { collection, query, where, onSnapshot } from "firebase/firestore";
+import { collection, query, where } from "firebase/firestore";
 import { db } from "../firebase/firebase";
+import { subscribe } from "../firebase/subscribe";
+import PickupSummary from "../components/PickupSummary";
 import PickupTimeline from "../components/PickupTimeline";
+import WasteTags from "../components/WasteTags";
+import Button from "../components/ui/Button";
+import Card from "../components/ui/Card";
 import EmptyState from "../components/ui/EmptyState";
+import PageHeader from "../components/ui/PageHeader";
+import SkeletonCard from "../components/ui/SkeletonCard";
 
 function History() {
     const { currentUser } = useAuth();
-    const [pickups, setPickups] = useState([]);
+    const [pickups, setPickups] = useState(null);
+    const [failed, setFailed] = useState(false);
 
     useEffect(() => {
         if (!currentUser) return;
@@ -17,89 +26,48 @@ function History() {
             where("userId", "==", currentUser.uid)
         );
 
-        const unsubscribe = onSnapshot(q, (snapshot) => {
-            const data = snapshot.docs.map(doc => ({
-                id: doc.id,
-                ...doc.data(),
-            }));
-
-            // 🔥 Sort latest first
-            data.sort((a, b) => {
-                const t1 = a.createdAt?.seconds || 0;
-                const t2 = b.createdAt?.seconds || 0;
-                return t2 - t1;
-            });
-
-            setPickups(data);
-        });
-
-        return () => unsubscribe();
+        return subscribe(
+            q,
+            // Latest first
+            (data) => setPickups(data.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0))),
+            () => setFailed(true)
+        );
     }, [currentUser]);
 
     return (
-        <div className="space-y-6">
+        <div className="space-y-8">
+            <PageHeader title="Pickup history" />
 
-            <h2 className="text-2xl font-semibold">📜 Pickup History</h2>
-
-            {pickups.length === 0 ? (
-                <p className="text-gray-400 text-sm">
-                    <EmptyState
-                        title="No history yet"
-                        subtitle="Complete a pickup to see it here"
-                    />
-                </p>
+            {!pickups ? (
+                <SkeletonCard failed={failed} />
+            ) : pickups.length === 0 ? (
+                <EmptyState
+                    icon={Recycle}
+                    title="No pickups yet"
+                    subtitle="Book your first one and follow it here."
+                >
+                    <Button to="/app/submit">Book a pickup</Button>
+                </EmptyState>
             ) : (
-                pickups.map(pickup => (
-                    <HistoryCard key={pickup.id} pickup={pickup} />
-                ))
+                <ul className="grid items-start gap-5 md:grid-cols-2">
+                    {pickups.map(pickup => (
+                        <li key={pickup.id}>
+                            <Card className="space-y-5">
+                                <PickupSummary pickup={pickup} />
+                                <div className="flex items-end justify-between gap-4">
+                                    <WasteTags pickup={pickup} />
+                                    {pickup.status === "completed" && (
+                                        <p className="shrink-0 font-headline font-bold text-secondary tabular-nums">
+                                            +{pickup.pointsEarned || 0} RePoints
+                                        </p>
+                                    )}
+                                </div>
+                                <PickupTimeline pickup={pickup} />
+                            </Card>
+                        </li>
+                    ))}
+                </ul>
             )}
-
-        </div>
-    );
-}
-
-/* 🔹 CARD */
-function HistoryCard({ pickup }) {
-    return (
-        <div className="bg-[#111827] border border-white/10 p-5 rounded-2xl space-y-3">
-
-            {/* DATE */}
-            <p className="text-sm text-gray-400">
-                {pickup.scheduledDate}
-            </p>
-
-            {/* STATUS + POINTS */}
-            <div className="flex justify-between items-center">
-
-                <p className="text-green-400 text-sm font-medium">
-                    {pickup.status === "completed"
-                        ? `+${pickup.pointsEarned || 0} pts`
-                        : pickup.status}
-                </p>
-
-                <span className="text-xs px-3 py-1 rounded-full bg-primary/10 text-primary">
-                    {pickup.status}
-                </span>
-            </div>
-
-            {/* ITEMS */}
-            <div className="flex flex-wrap gap-2">
-                {(pickup.actualWeights || pickup.items || []).map((item, idx) => (
-                    <span
-                        key={idx}
-                        className="text-xs bg-[#1f2937] px-2 py-1 rounded"
-                    >
-                        {item.type}: {item.actual || item.estimated}kg
-                    </span>
-                ))}
-            </div>
-
-            {/* 🔥 TIMELINE */}
-            <PickupTimeline
-                status={pickup.status}
-                pickup={pickup}
-            />
-
         </div>
     );
 }

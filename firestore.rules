@@ -1,0 +1,165 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function userPath(uid) { return /databases/$(database)/documents/users/$(uid); }
+    function pickupPath(id) { return /databases/$(database)/documents/pickups/$(id); }
+    function rewardPath(id) { return /databases/$(database)/documents/rewards/$(id); }
+    function hasRole(role) { return signedIn() && get(userPath(request.auth.uid)).data.role == role; }
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    function gained(field) { return request.resource.data[field] - resource.data.get(field, 0); }
+
+    // Weight i in kg: a positive number, or 0 past the end of the list
+    function kg(ws, i) { return ws.size() > i ? ws[i].actual : 0; }
+    function validKg(ws, i) { return ws.size() <= i || (ws[i].actual is number && ws[i].actual > 0); }
+
+    // Same as calculatePoints in src/config/points.js: 10 points per kg, at most one entry per material
+    function pointsFor(ws) {
+      return ws is list && ws.size() > 0 && ws.size() <= 4
+        && validKg(ws, 0) && validKg(ws, 1) && validKg(ws, 2) && validKg(ws, 3)
+        ? math.round((kg(ws, 0) + kg(ws, 1) + kg(ws, 2) + kg(ws, 3)) * 10)
+        : -1;
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || hasRole('admin'));
+
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.role == 'user'
+        && request.resource.data.totalPoints == 0
+        && request.resource.data.redeemedPoints == 0
+        && request.resource.data.treesPlanted == 0
+        && request.resource.data.referredBy == null
+        && request.resource.data.referralCode == uid[0:6].upper()
+        && request.resource.data.keys().hasOnly(['email', 'name', 'role', 'totalPoints',
+          'redeemedPoints', 'treesPlanted', 'phone', 'address', 'hasOnboarded',
+          'referralCode', 'referredBy', 'createdAt']);
+
+      allow update: if signedIn() && (
+        (request.auth.uid == uid && (ownProfile() || redeems(uid) || joinsByReferral()))
+        || referredSomeone(uid)
+        || collected(uid)
+      );
+
+      function ownProfile() {
+        return changed().hasOnly(['name', 'phone', 'address', 'hasOnboarded']);
+      }
+
+      // The deduction must match a reward created in the same write, within the balance
+      function redeems(uid) {
+        let id = request.resource.data.lastRewardId;
+        return changed().hasOnly(['redeemedPoints', 'lastRewardId'])
+          && !exists(rewardPath(id))
+          && getAfter(rewardPath(id)).data.userId == uid
+          && gained('redeemedPoints') == getAfter(rewardPath(id)).data.cost
+          && request.resource.data.redeemedPoints <= resource.data.totalPoints;
+      }
+
+      // New user's half of a referral: +20 once, only together with the referrer's +50
+      function joinsByReferral() {
+        let referrer = request.resource.data.referrerId;
+        return changed().hasOnly(['totalPoints', 'referredBy', 'referrerId'])
+          && resource.data.referredBy == null
+          && referrer != request.auth.uid
+          && gained('totalPoints') == 20
+          && get(userPath(referrer)).data.referralCode == request.resource.data.referredBy
+          && getAfter(userPath(referrer)).data.totalPoints
+            == get(userPath(referrer)).data.totalPoints + 50;
+      }
+
+      // Referrer's half, written by the new user
+      function referredSomeone(uid) {
+        return changed().hasOnly(['totalPoints'])
+          && gained('totalPoints') == 50
+          && get(userPath(request.auth.uid)).data.referredBy == null
+          && getAfter(userPath(request.auth.uid)).data.referredBy == resource.data.referralCode
+          && getAfter(userPath(request.auth.uid)).data.referrerId == uid;
+      }
+
+      // Points for a pickup its own agent completes in the same write
+      function collected(uid) {
+        let id = request.resource.data.lastPickupId;
+        return changed().hasOnly(['totalPoints', 'lastPickupId'])
+          && get(pickupPath(id)).data.status == 'assigned'
+          && get(pickupPath(id)).data.assignedAgentId == request.auth.uid
+          && get(pickupPath(id)).data.userId == uid
+          && getAfter(pickupPath(id)).data.status == 'completed'
+          && gained('totalPoints') == getAfter(pickupPath(id)).data.pointsEarned;
+      }
+    }
+
+    // Public part of a user: no email, phone or address
+    match /leaderboard/{uid} {
+      allow read: if signedIn();
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['name', 'totalPoints', 'referralCode'])
+        && request.resource.data.name == get(userPath(uid)).data.name
+        && request.resource.data.totalPoints == get(userPath(uid)).data.totalPoints
+        && request.resource.data.referralCode == get(userPath(uid)).data.referralCode;
+    }
+
+    match /pickups/{id} {
+      allow read: if signedIn() && (
+        resource.data.userId == request.auth.uid
+        || resource.data.assignedAgentId == request.auth.uid
+        || hasRole('admin')
+      );
+
+      allow create: if signedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.assignedAgentId == null
+        && request.resource.data.pointsEarned == 0;
+
+      allow update: if assigns() || completes(id);
+
+      function assigns() {
+        return hasRole('admin')
+          && resource.data.status == 'pending'
+          && request.resource.data.status == 'assigned'
+          && changed().hasOnly(['assignedAgentId', 'status', 'assignedAt', 'assignedBy']);
+      }
+
+      // Closing a pickup must award its points in the same write
+      function completes(id) {
+        return hasRole('agent')
+          && resource.data.assignedAgentId == request.auth.uid
+          && resource.data.status == 'assigned'
+          && request.resource.data.status == 'completed'
+          && request.resource.data.pointsEarned == pointsFor(request.resource.data.actualWeights)
+          && changed().hasOnly(['status', 'completedAt', 'completedBy', 'actualWeights',
+            'proofImageUrl', 'pointsEarned'])
+          && getAfter(userPath(resource.data.userId)).data.lastPickupId == id;
+      }
+    }
+
+    match /rewards/{id} {
+      allow read: if signedIn() && (resource.data.userId == request.auth.uid || hasRole('admin'));
+
+      // Admins only record that the email went out; name, cost and owner stay fixed
+      allow update: if hasRole('admin')
+        && changed().hasOnly(['sentAt', 'sentBy'])
+        && request.resource.data.sentBy in [null, request.auth.uid];
+
+      // Keep these prices the same as the list in src/pages/Rewards.jsx
+      allow create: if signedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.cost == {
+          '₹50 Amazon Voucher': 200,
+          'Plant a Tree 🌳': 300,
+          'Eco T-Shirt': 500
+        }[request.resource.data.name]
+        && get(userPath(request.auth.uid)).data.get('lastRewardId', '') != id
+        && getAfter(userPath(request.auth.uid)).data.lastRewardId == id;
+    }
+
+    match /notifications/{id} {
+      allow read, delete: if signedIn() && resource.data.userId == request.auth.uid;
+      allow create: if hasRole('admin') || hasRole('agent');
+      allow update: if signedIn() && resource.data.userId == request.auth.uid
+        && changed().hasOnly(['read']);
+    }
+  }
+}
